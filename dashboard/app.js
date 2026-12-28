@@ -775,8 +775,19 @@
     }
   }
 
+  function isWebOnlyChannel(channel) {
+    if (!channel) return false;
+    const opts = channel.options || {};
+    if (String(opts.mode || "").toLowerCase() === "web") return true;
+    const url = String(channel.url || "").toLowerCase();
+    return url.startsWith("http") && !url.includes(".m3u8") && !url.includes(".m3u");
+  }
+
   function getChannelWebUrl(channel) {
-    return (channel && channel.options && channel.options["web-url"]) || "";
+    if (!channel) return "";
+    const optUrl = (channel.options && channel.options["web-url"]) || "";
+    if (optUrl) return optUrl;
+    return isWebOnlyChannel(channel) ? channel.url : "";
   }
 
   function updateWebFallbackButtons(channel) {
@@ -816,15 +827,41 @@
     if (!channel || !channel.url) return;
 
     const opts = channel.options || {};
+    const webOnly = isWebOnlyChannel(channel);
     const effectiveProxy =
-      state.useProxy || forceProxy || Boolean(opts["http-referrer"] || opts["http-user-agent"]);
+      !webOnly &&
+      (state.useProxy || forceProxy || Boolean(opts["http-referrer"] || opts["http-user-agent"]));
     state.activeChannelId = channel.id;
     el.playerChannelName.textContent = channel.name;
-    el.playerChannelGroup.textContent = `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
+    el.playerChannelGroup.textContent = webOnly
+      ? `${channel.group || "TV Swasta"} · Siaran Web Resmi (Edge App Mode)`
+      : `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
     resetQualityState();
     updateWebFallbackButtons(channel);
 
     renderChannelList();
+
+    // Direct web-mode channels (RCTI+, Vidio, etc.) open in Edge App Mode on the same monitor
+    if (webOnly) {
+      destroyHls();
+      el.video.pause();
+      el.video.removeAttribute("src");
+      el.video.load();
+      setStreamState("live", "WEB RESMI", {
+        loading: false,
+        title: `${channel.name} — Siaran Web Resmi`,
+        desc: "Saluran ini tidak menyediakan URL .m3u8 publik. Klik tombol di bawah untuk memutar langsung di layar ini (tekan Alt + F4 untuk kembali).",
+        showActions: true,
+      });
+      el.btnRetryStream.hidden = true;
+      el.btnTryProxy.hidden = true;
+      openActiveChannelWebFallback();
+      return;
+    }
+
+    el.btnRetryStream.hidden = false;
+    el.btnTryProxy.hidden = false;
+
     setStreamState("loading", "Memuat...", {
       loading: true,
       title: `Menghubungkan ke ${channel.name}`,
@@ -1002,12 +1039,13 @@
         ? `<img src="${escapeHtml(ch.logo)}" alt="" loading="lazy" onerror="this.remove();" />`
         : escapeHtml(getMonogram(ch.name));
 
+      const webBadge = isWebOnlyChannel(ch) ? " · Web Resmi" : "";
       btn.innerHTML = `
         <span class="channel-num">${String(ch.number).padStart(2, "0")}</span>
         <span class="channel-avatar">${avatarContent}</span>
         <span class="channel-info">
           <span class="channel-title">${escapeHtml(ch.name)}</span>
-          <span class="channel-group">${escapeHtml(ch.group || "Umum")}</span>
+          <span class="channel-group">${escapeHtml((ch.group || "Umum") + webBadge)}</span>
         </span>
         <span class="channel-status-dot" aria-hidden="true"></span>
       `;

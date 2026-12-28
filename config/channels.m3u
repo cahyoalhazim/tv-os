@@ -292,10 +292,46 @@ https://5bf7b725107e5.streamlock.net/mqtv/mqtv/playlist.m3u8
 #EXTVLCOPT:web-url=https://salamtelevisi.com/
 https://live.salamtelevisi.com/hls/0/stream.m3u8
 
-# === FALLBACK WEB RESMI (BUKAN HLS; BUKA DI BROWSER DASHBOARD) ===
-# RCTI, MNCTV, GTV, iNews: https://www.rctiplus.com/
-# SCTV, Indosiar, Mentari TV: https://www.vidio.com/
-# ANTV: https://www.transtv.co.id/live/streaming-tv/antv
-# MDTV: https://www.transtv.co.id/live/streaming-tv/mdtv
-# Mentari TV: https://www.transtv.co.id/live/streaming-tv/mentaritv
-# Catatan: program tertentu mungkin memerlukan login, paket, atau memiliki pembatasan hak siar.
+# === TV SWASTA RESMI (MODE WEB / EDGE APP MODE DI LAYAR INI) ===
+# Klik langsung di daftar channel untuk membuka siaran resmi (PlayReady DRM native).
+# Tekan Alt + F4 untuk kembali ke Dashboard.
+#EXTINF:-1 tvg-id="RCTI.web" tvg-name="RCTI (Web Resmi)" group-title="TV Swasta (Web)",RCTI
+#EXTVLCOPT:mode=web
+https://www.rctiplus.com/tv/rcti
+
+#EXTINF:-1 tvg-id="MNCTV.web" tvg-name="MNCTV (Web Resmi)" group-title="TV Swasta (Web)",MNCTV
+#EXTVLCOPT:mode=web
+https://www.rctiplus.com/tv/mnctv
+
+#EXTINF:-1 tvg-id="GTV.web" tvg-name="GTV (Web Resmi)" group-title="TV Swasta (Web)",GTV
+#EXTVLCOPT:mode=web
+https://www.rctiplus.com/tv/gtv
+
+#EXTINF:-1 tvg-id="iNews.web" tvg-name="iNews (Web Resmi)" group-title="TV Swasta (Web)",iNews
+#EXTVLCOPT:mode=web
+https://www.rctiplus.com/tv/inews
+
+#EXTINF:-1 tvg-id="SCTV.web" tvg-name="SCTV (Web Resmi)" group-title="TV Swasta (Web)",SCTV
+#EXTVLCOPT:mode=web
+https://www.vidio.com/live/204-sctv
+
+#EXTINF:-1 tvg-id="Indosiar.web" tvg-name="Indosiar (Web Resmi)" group-title="TV Swasta (Web)",Indosiar
+#EXTVLCOPT:mode=web
+https://www.vidio.com/live/205-indosiar
+
+#EXTINF:-1 tvg-id="MentariTV.web" tvg-name="Mentari TV (Web Resmi)" group-title="TV Swasta (Web)",Mentari TV
+#EXTVLCOPT:mode=web
+https://www.vidio.com/live/8237-mentari-tv
+
+#EXTINF:-1 tvg-id="KompasTV.web" tvg-name="Kompas TV (Web Resmi)" group-title="TV Swasta (Web)",Kompas TV (Web)
+#EXTVLCOPT:mode=web
+https://www.kompas.tv/live
+
+#EXTINF:-1 tvg-id="TransTV.web" tvg-name="Trans TV (Web Resmi)" group-title="TV Swasta (Web)",Trans TV (Web)
+#EXTVLCOPT:mode=web
+https://www.transtv.co.id/live
+
+#EXTINF:-1 tvg-id="Trans7.web" tvg-name="Trans7 (Web Resmi)" group-title="TV Swasta (Web)",Trans7 (Web)
+#EXTVLCOPT:mode=web
+https://www.trans7.co.id/live-streaming
+
