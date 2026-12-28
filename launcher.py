@@ -9,6 +9,7 @@ Ringan, zero-compile, tanpa build step:
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -21,6 +22,8 @@ import sys
 import threading
 import time
 import webbrowser
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urljoin, urlparse
@@ -61,7 +64,10 @@ DASHBOARD_DIR = resolve_dir("dashboard")
 APPS_CONFIG_PATH = CONFIG_DIR / "apps.json"
 CHANNELS_M3U_PATH = CONFIG_DIR / "channels.m3u"
 CHANNELS_JSON_PATH = CONFIG_DIR / "channels.json"
+EPG_XML_PATH = CONFIG_DIR / "epg.xml"
 _UVICORN_SERVER: Any = None
+_EPG_CACHE: dict[str, Any] = {}
+_EPG_CACHE_TTL_SEC = 900  # 15 minutes
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -571,6 +577,119 @@ def launch_app(app_id: str, monitor: LaunchWindowContext | None = None) -> JSONR
     )
 
 
+def extract_epg_url_from_m3u(content: str) -> str:
+    """Extract url-tvg or x-tvg-url attribute from #EXTM3U header if present."""
+    for raw_line in content.splitlines()[:10]:
+        line = raw_line.strip()
+        if line.startswith("#EXTM3U"):
+            attrs = dict(EXTINF_ATTR_RE.findall(line))
+            epg = (attrs.get("url-tvg") or attrs.get("x-tvg-url") or "").strip()
+            if epg:
+                first_url = epg.split(",")[0].strip()
+                if first_url.startswith(("http://", "https://")):
+                    return first_url
+            break
+    return ""
+
+
+def _parse_xmltv_datetime(raw: str) -> datetime | None:
+    """Parse XMLTV timestamp like '20261228133000 +0700' into aware UTC datetime."""
+    cleaned = (raw or "").strip()
+    if len(cleaned) < 12:
+        return None
+    ts_part = cleaned[:14]
+    if len(ts_part) == 12:
+        ts_part += "00"
+    try:
+        dt = datetime.strptime(ts_part, "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+
+    offset_part = cleaned[14:].strip()
+    if len(offset_part) >= 5 and offset_part[0] in ("+", "-"):
+        sign = 1 if offset_part[0] == "+" else -1
+        try:
+            hours = int(offset_part[1:3])
+            minutes = int(offset_part[3:5])
+            tz = timezone(timedelta(minutes=sign * (hours * 60 + minutes)))
+            return dt.replace(tzinfo=tz).astimezone(timezone.utc)
+        except ValueError:
+            pass
+    return dt.replace(tzinfo=timezone.utc)
+
+
+def _normalize_epg_key(channel_id: str) -> str:
+    return channel_id.strip().lower()
+
+
+def _parse_xmltv_now_next(raw_bytes: bytes) -> dict[str, dict[str, Any]]:
+    """Stream-parse XMLTV bytes to extract current and next programme per channel with minimal RAM."""
+    now = datetime.now(timezone.utc)
+    window_start = now - timedelta(hours=1)
+    window_end = now + timedelta(hours=6)
+
+    current_map: dict[str, dict[str, Any]] = {}
+    upcoming_map: dict[str, tuple[datetime, dict[str, Any]]] = {}
+
+    try:
+        context = ET.iterparse(io.BytesIO(raw_bytes), events=("end",))
+        for _event, elem in context:
+            if elem.tag != "programme":
+                continue
+
+            ch_raw = (elem.attrib.get("channel") or "").strip()
+            start_dt = _parse_xmltv_datetime(elem.attrib.get("start", ""))
+            stop_dt = _parse_xmltv_datetime(elem.attrib.get("stop", ""))
+
+            if ch_raw and start_dt and stop_dt and stop_dt >= window_start and start_dt <= window_end:
+                title_el = elem.find("title")
+                desc_el = elem.find("desc")
+                title = (title_el.text or "").strip() if title_el is not None else ""
+                desc = (desc_el.text or "").strip() if desc_el is not None else ""
+
+                if title:
+                    key = _normalize_epg_key(ch_raw)
+                    base_key = key.split("@", 1)[0]
+                    info = {
+                        "title": title,
+                        "desc": desc[:220],
+                        "start": start_dt.isoformat(),
+                        "stop": stop_dt.isoformat(),
+                    }
+                    if start_dt <= now < stop_dt:
+                        current_map[key] = info
+                        if base_key != key and base_key not in current_map:
+                            current_map[base_key] = info
+                    elif start_dt > now:
+                        for k in (key, base_key):
+                            prev = upcoming_map.get(k)
+                            if prev is None or start_dt < prev[0]:
+                                upcoming_map[k] = (start_dt, info)
+
+            elem.clear()
+    except ET.ParseError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Format XMLTV EPG tidak valid: {exc}",
+        ) from exc
+
+    merged: dict[str, dict[str, Any]] = {}
+    all_keys = set(current_map.keys()) | set(upcoming_map.keys())
+    for k in all_keys:
+        cur = current_map.get(k)
+        nxt = upcoming_map.get(k)
+        entry: dict[str, Any] = {}
+        if cur:
+            entry.update(cur)
+        if nxt:
+            entry["next_title"] = nxt[1]["title"]
+            entry["next_start"] = nxt[1]["start"]
+        if entry:
+            merged[k] = entry
+
+    return merged
+
+
 @app.get("/api/channels")
 def get_channels(
     url: str | None = Query(
@@ -578,13 +697,14 @@ def get_channels(
         description="Opsional: URL playlist .m3u eksternal untuk dibaca melalui backend (bebas CORS)",
     ),
 ) -> JSONResponse:
+    epg_url = ""
     if url:
         remote_url = _validate_http_url(url)
         try:
             resp = requests.get(
                 remote_url,
                 headers={"User-Agent": DEFAULT_USER_AGENT},
-                timeout=12,
+                timeout=15,
             )
             resp.raise_for_status()
         except requests.RequestException as exc:
@@ -593,9 +713,13 @@ def get_channels(
                 detail=f"Gagal mengambil playlist remote: {exc}",
             ) from exc
         channels = parse_m3u(resp.text)
+        epg_url = extract_epg_url_from_m3u(resp.text)
         sources = [remote_url]
     else:
         channels, sources = load_local_channels()
+        if CHANNELS_M3U_PATH.exists():
+            m3u_head = CHANNELS_M3U_PATH.read_text(encoding="utf-8", errors="replace")[:2048]
+            epg_url = extract_epg_url_from_m3u(m3u_head)
 
     groups: list[str] = []
     seen: set[str] = set()
@@ -611,9 +735,77 @@ def get_channels(
             "groups": groups,
             "count": len(channels),
             "sources": sources,
+            "epg_url": epg_url,
+            "local_epg_available": EPG_XML_PATH.is_file(),
         },
         headers=_no_cache_headers(),
     )
+
+
+@app.get("/api/epg")
+def get_epg(
+    url: str | None = Query(
+        default=None,
+        description="Opsional: URL file EPG XMLTV eksternal (epg.xml)",
+    ),
+    refresh: bool = Query(default=False, description="Paksa muat ulang cache EPG"),
+) -> JSONResponse:
+    now_ts = time.time()
+    cache_key = ""
+    source_label = ""
+    raw_bytes: bytes | None = None
+
+    if url and url.strip():
+        remote_url = _validate_http_url(url)
+        cache_key = f"url:{remote_url}"
+        source_label = remote_url
+        cached = _EPG_CACHE.get(cache_key)
+        if cached and not refresh and (now_ts - cached["ts"]) < _EPG_CACHE_TTL_SEC:
+            return JSONResponse(cached["payload"], headers=_no_cache_headers())
+
+        try:
+            resp = requests.get(
+                remote_url,
+                headers={"User-Agent": DEFAULT_USER_AGENT},
+                timeout=20,
+            )
+            resp.raise_for_status()
+            raw_bytes = resp.content
+        except requests.RequestException as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Gagal mengambil EPG XMLTV: {exc}",
+            ) from exc
+    elif EPG_XML_PATH.is_file():
+        mtime = EPG_XML_PATH.stat().st_mtime
+        cache_key = f"file:{EPG_XML_PATH}:{mtime}"
+        source_label = "config/epg.xml"
+        cached = _EPG_CACHE.get(cache_key)
+        if cached and not refresh and (now_ts - cached["ts"]) < _EPG_CACHE_TTL_SEC:
+            return JSONResponse(cached["payload"], headers=_no_cache_headers())
+        raw_bytes = EPG_XML_PATH.read_bytes()
+    else:
+        return JSONResponse(
+            {
+                "available": False,
+                "source": "",
+                "count": 0,
+                "now_playing": {},
+            },
+            headers=_no_cache_headers(),
+        )
+
+    now_playing = _parse_xmltv_now_next(raw_bytes)
+    payload = {
+        "available": True,
+        "source": source_label,
+        "count": len(now_playing),
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "now_playing": now_playing,
+    }
+    _EPG_CACHE.clear()
+    _EPG_CACHE[cache_key] = {"ts": now_ts, "payload": payload}
+    return JSONResponse(payload, headers=_no_cache_headers())
 
 
 @app.post("/launch-url")

@@ -138,6 +138,7 @@
                 <span class="stream-badge" id="player-stream-status" data-state="idle">Siap</span>
               </div>
               <p class="now-playing-sub" id="player-channel-group">Live TV Lokal &middot; HLS (.m3u8)</p>
+              <p class="now-playing-epg" id="player-channel-epg" hidden></p>
             </div>
           </div>
 
@@ -274,15 +275,38 @@
       <!-- Side Panel: Channel List -->
       <aside class="channel-sidebar" id="channel-sidebar" aria-label="Daftar channel Live TV">
         <div class="sidebar-header">
-          <div>
+          <div class="sidebar-header-text">
             <h3>Daftar Channel</h3>
             <p class="sidebar-subtitle" id="sidebar-channel-meta">Memuat config/channels.m3u...</p>
           </div>
-          <button type="button" class="sidebar-refresh-btn" id="btn-reload-channels" title="Muat ulang daftar dari config/channels.m3u">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.75h-3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
+          <div class="sidebar-header-actions">
+            <button type="button" class="sidebar-refresh-btn" id="btn-toggle-source" title="Ganti sumber playlist M3U atau EPG XMLTV" aria-expanded="false" aria-controls="source-panel">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M8.5 11.5a3 3 0 0 0 4.24 0l2.12-2.12a3 3 0 0 0-4.24-4.24L9.4 6.35M11.5 8.5a3 3 0 0 0-4.24 0L5.14 10.62a3 3 0 0 0 4.24 4.24l1.2-1.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button type="button" class="sidebar-refresh-btn" id="btn-reload-channels" title="Muat ulang daftar channel">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.75h-3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="source-panel" id="source-panel" hidden>
+          <div class="source-field">
+            <label for="input-playlist-url">URL Playlist M3U (Opsional)</label>
+            <input type="url" id="input-playlist-url" placeholder="Kosong = config/channels.m3u lokal" autocomplete="off" />
+          </div>
+          <div class="source-field">
+            <label for="input-epg-url">URL EPG XMLTV (Opsional)</label>
+            <input type="url" id="input-epg-url" placeholder="Kosong = otomatis / config/epg.xml" autocomplete="off" />
+          </div>
+          <div class="source-actions">
+            <button type="button" class="source-btn primary" id="btn-apply-sources">Simpan &amp; Muat</button>
+            <button type="button" class="source-btn" id="btn-reset-sources">Reset Lokal</button>
+          </div>
+          <p class="source-status" id="source-epg-status">EPG belum dimuat</p>
         </div>
 
         <div class="sidebar-search">

@@ -17,21 +17,36 @@
       : "http://localhost:8000";
 
   const QUALITY_STORAGE_KEY = "smarttv_preferred_quality";
+  const PLAYLIST_URL_KEY = "smarttv_playlist_url";
+  const EPG_URL_KEY = "smarttv_epg_url";
 
-  function loadPreferredQuality() {
+  function loadStorage(key, fallback = "") {
     try {
-      return window.localStorage.getItem(QUALITY_STORAGE_KEY) || "auto";
+      return window.localStorage.getItem(key) || fallback;
     } catch {
-      return "auto";
+      return fallback;
     }
   }
 
-  function savePreferredQuality(value) {
+  function saveStorage(key, value) {
     try {
-      window.localStorage.setItem(QUALITY_STORAGE_KEY, String(value));
+      const str = String(value || "").trim();
+      if (str) {
+        window.localStorage.setItem(key, str);
+      } else {
+        window.localStorage.removeItem(key);
+      }
     } catch {
       // Ignore storage errors
     }
+  }
+
+  function loadPreferredQuality() {
+    return loadStorage(QUALITY_STORAGE_KEY, "auto");
+  }
+
+  function savePreferredQuality(value) {
+    saveStorage(QUALITY_STORAGE_KEY, value);
   }
 
   const state = {
@@ -49,6 +64,11 @@
     selectedQualityLevel: -1, // -1 = Auto
     currentPlayingHeight: null,
     preferredQuality: loadPreferredQuality(), // "auto" or height string e.g. "720", "480", "1080"
+    playlistUrl: loadStorage(PLAYLIST_URL_KEY, ""),
+    epgUrl: loadStorage(EPG_URL_KEY, ""),
+    detectedEpgUrl: "",
+    localEpgAvailable: false,
+    epgMap: {},
     hudTimer: null,
     backendOnline: false,
     edgeFound: false,
@@ -77,6 +97,7 @@
     btnCloseIptv: document.getElementById("btn-close-iptv"),
     playerChannelName: document.getElementById("player-channel-name"),
     playerChannelGroup: document.getElementById("player-channel-group"),
+    playerChannelEpg: document.getElementById("player-channel-epg"),
     playerStreamStatus: document.getElementById("player-stream-status"),
     playerQualityBadge: document.getElementById("player-quality-badge"),
     btnHudWebFallback: document.getElementById("btn-hud-web-fallback"),
@@ -111,7 +132,14 @@
 
     // Sidebar
     sidebarMeta: document.getElementById("sidebar-channel-meta"),
+    btnToggleSource: document.getElementById("btn-toggle-source"),
     btnReloadChannels: document.getElementById("btn-reload-channels"),
+    sourcePanel: document.getElementById("source-panel"),
+    inputPlaylistUrl: document.getElementById("input-playlist-url"),
+    inputEpgUrl: document.getElementById("input-epg-url"),
+    btnApplySources: document.getElementById("btn-apply-sources"),
+    btnResetSources: document.getElementById("btn-reset-sources"),
+    sourceEpgStatus: document.getElementById("source-epg-status"),
     searchInput: document.getElementById("channel-search-input"),
     btnClearSearch: document.getElementById("btn-clear-search"),
     categoryTabs: document.getElementById("category-tabs"),
@@ -301,13 +329,85 @@
     }
   }
 
-  async function loadChannels({ showFeedback = false } = {}) {
+  function lookupEpgForChannel(channel) {
+    if (!channel || !state.epgMap) return null;
+    const rawId = String(channel.id || "").trim().toLowerCase();
+    if (!rawId) return null;
+    if (state.epgMap[rawId]) return state.epgMap[rawId];
+    const baseId = rawId.split("@", 1)[0];
+    return state.epgMap[baseId] || null;
+  }
+
+  function updatePlayerEpgLine(channel) {
+    if (!el.playerChannelEpg) return;
+    const epg = lookupEpgForChannel(channel);
+    if (!epg || (!epg.title && !epg.next_title)) {
+      el.playerChannelEpg.hidden = true;
+      el.playerChannelEpg.textContent = "";
+      return;
+    }
+
+    const parts = [];
+    if (epg.title) {
+      parts.push(`Sedang tayang: ${epg.title}`);
+    }
+    if (epg.next_title) {
+      parts.push(`Berikutnya: ${epg.next_title}`);
+    }
+    el.playerChannelEpg.textContent = parts.join(" · ");
+    el.playerChannelEpg.title = epg.desc || parts.join(" · ");
+    el.playerChannelEpg.hidden = false;
+  }
+
+  async function loadEpg({ refresh = false } = {}) {
+    const targetUrl = state.epgUrl || state.detectedEpgUrl || "";
+    if (!targetUrl && !state.localEpgAvailable) {
+      state.epgMap = {};
+      if (el.sourceEpgStatus) el.sourceEpgStatus.textContent = "EPG opsional belum diatur";
+      updatePlayerEpgLine(getActiveChannel());
+      return;
+    }
+
     try {
-      const resp = await fetch(`${API_BASE}/api/channels`, { cache: "no-store" });
+      if (el.sourceEpgStatus) el.sourceEpgStatus.textContent = "Memuat EPG XMLTV...";
+      const params = new URLSearchParams();
+      if (targetUrl) params.set("url", targetUrl);
+      if (refresh) params.set("refresh", "true");
+      const qs = params.toString();
+      const resp = await fetch(`${API_BASE}/api/epg${qs ? `?${qs}` : ""}`, { cache: "no-store" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      state.epgMap = data.now_playing || {};
+      if (el.sourceEpgStatus) {
+        el.sourceEpgStatus.textContent = data.available
+          ? `EPG aktif · ${data.count} channel`
+          : "EPG tidak tersedia";
+      }
+      updatePlayerEpgLine(getActiveChannel());
+    } catch (err) {
+      state.epgMap = {};
+      if (el.sourceEpgStatus) {
+        el.sourceEpgStatus.textContent = `Gagal memuat EPG (${err.message})`;
+      }
+      updatePlayerEpgLine(getActiveChannel());
+    }
+  }
+
+  async function loadChannels({ showFeedback = false, forceEpgRefresh = false } = {}) {
+    try {
+      const endpoint = state.playlistUrl
+        ? `${API_BASE}/api/channels?url=${encodeURIComponent(state.playlistUrl)}`
+        : `${API_BASE}/api/channels`;
+      const resp = await fetch(endpoint, { cache: "no-store" });
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        throw new Error(errBody.detail || `HTTP ${resp.status}`);
+      }
       const data = await resp.json();
       state.channels = Array.isArray(data.channels) ? data.channels : [];
       state.groups = Array.isArray(data.groups) ? data.groups : [];
+      state.detectedEpgUrl = data.epg_url || "";
+      state.localEpgAvailable = Boolean(data.local_epg_available);
 
       if (state.selectedGroup !== "Semua" && !state.groups.includes(state.selectedGroup)) {
         state.selectedGroup = "Semua";
@@ -316,23 +416,33 @@
       el.homeChannelCount.textContent = `${state.channels.length} channel siap diputar`;
       el.homeChannelPill.hidden = state.channels.length === 0;
 
-      const sourceText = (data.sources && data.sources.length)
-        ? data.sources.join(", ")
-        : "config/channels.m3u";
+      let sourceText = "config/channels.m3u";
+      if (state.playlistUrl) {
+        try {
+          sourceText = new URL(state.playlistUrl).host;
+        } catch {
+          sourceText = "URL eksternal";
+        }
+      } else if (data.sources && data.sources.length) {
+        sourceText = data.sources.join(", ");
+      }
       el.sidebarMeta.textContent = `${state.channels.length} channel · ${sourceText}`;
 
       renderCategoryTabs();
       renderChannelList();
 
+      // Load EPG asynchronously without blocking channel list rendering
+      loadEpg({ refresh: forceEpgRefresh });
+
       if (showFeedback) {
-        showToast(`Daftar channel dimuat ulang (${state.channels.length} channel).`, "success");
+        showToast(`Daftar channel dimuat (${state.channels.length} channel).`, "success");
       }
     } catch (err) {
       if (!state.channels.length) {
         el.sidebarMeta.textContent = "Gagal membaca daftar channel";
       }
       if (showFeedback) {
-        showToast(`Gagal memuat channels.m3u: ${err.message}`, "error");
+        showToast(`Gagal memuat playlist: ${err.message}`, "error");
       }
     }
   }
@@ -838,6 +948,7 @@
       : `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
     resetQualityState();
     updateWebFallbackButtons(channel);
+    updatePlayerEpgLine(channel);
 
     renderChannelList();
 
@@ -1242,7 +1353,59 @@
     el.btnToggleSidebar.addEventListener("click", () => {
       el.iptvLayout.classList.toggle("sidebar-collapsed");
     });
-    el.btnReloadChannels.addEventListener("click", () => loadChannels({ showFeedback: true }));
+    el.btnReloadChannels.addEventListener("click", () =>
+      loadChannels({ showFeedback: true, forceEpgRefresh: true })
+    );
+
+    // Playlist & EPG Source Switcher
+    if (el.btnToggleSource && el.sourcePanel) {
+      el.btnToggleSource.addEventListener("click", () => {
+        const willOpen = el.sourcePanel.hidden;
+        el.sourcePanel.hidden = !willOpen;
+        el.btnToggleSource.classList.toggle("active", willOpen);
+        el.btnToggleSource.setAttribute("aria-expanded", String(willOpen));
+        if (willOpen) {
+          el.inputPlaylistUrl.value = state.playlistUrl || "";
+          el.inputEpgUrl.value = state.epgUrl || "";
+          el.inputPlaylistUrl.focus();
+        }
+      });
+    }
+
+    if (el.btnApplySources) {
+      el.btnApplySources.addEventListener("click", async () => {
+        const nextPlaylist = el.inputPlaylistUrl.value.trim();
+        const nextEpg = el.inputEpgUrl.value.trim();
+
+        if (nextPlaylist && !/^https?:\/\//i.test(nextPlaylist)) {
+          showToast("URL playlist harus diawali http:// atau https://", "error");
+          return;
+        }
+        if (nextEpg && !/^https?:\/\//i.test(nextEpg)) {
+          showToast("URL EPG harus diawali http:// atau https://", "error");
+          return;
+        }
+
+        state.playlistUrl = nextPlaylist;
+        state.epgUrl = nextEpg;
+        saveStorage(PLAYLIST_URL_KEY, nextPlaylist);
+        saveStorage(EPG_URL_KEY, nextEpg);
+
+        await loadChannels({ showFeedback: true, forceEpgRefresh: true });
+      });
+    }
+
+    if (el.btnResetSources) {
+      el.btnResetSources.addEventListener("click", async () => {
+        state.playlistUrl = "";
+        state.epgUrl = "";
+        saveStorage(PLAYLIST_URL_KEY, "");
+        saveStorage(EPG_URL_KEY, "");
+        if (el.inputPlaylistUrl) el.inputPlaylistUrl.value = "";
+        if (el.inputEpgUrl) el.inputEpgUrl.value = "";
+        await loadChannels({ showFeedback: true, forceEpgRefresh: true });
+      });
+    }
 
     // Search
     el.searchInput.addEventListener("input", () => {
