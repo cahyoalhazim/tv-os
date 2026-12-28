@@ -94,6 +94,7 @@
     iptvLayout: document.getElementById("iptv-layout"),
     playerStage: document.getElementById("player-stage"),
     video: document.getElementById("tv-video"),
+    youtubeFrame: document.getElementById("tv-youtube-frame"),
     btnCloseIptv: document.getElementById("btn-close-iptv"),
     playerChannelName: document.getElementById("player-channel-name"),
     playerChannelGroup: document.getElementById("player-channel-group"),
@@ -609,11 +610,20 @@
     }
   }
 
+  function stopYouTubeFrame() {
+    el.playerStage.classList.remove("youtube-active");
+    if (el.youtubeFrame) {
+      el.youtubeFrame.hidden = true;
+      el.youtubeFrame.removeAttribute("src");
+    }
+  }
+
   function closeIptvModal() {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
     destroyHls();
+    stopYouTubeFrame();
     el.video.pause();
     el.video.removeAttribute("src");
     el.video.load();
@@ -885,8 +895,16 @@
     }
   }
 
-  function isWebOnlyChannel(channel) {
+  function isYouTubeChannel(channel) {
     if (!channel) return false;
+    const opts = channel.options || {};
+    if (String(opts.mode || "").toLowerCase() === "youtube") return true;
+    const url = String(channel.url || "").toLowerCase();
+    return url.includes("youtube.com/embed/") || url.includes("youtube-nocookie.com/embed/");
+  }
+
+  function isWebOnlyChannel(channel) {
+    if (!channel || isYouTubeChannel(channel)) return false;
     const opts = channel.options || {};
     if (String(opts.mode || "").toLowerCase() === "web") return true;
     const url = String(channel.url || "").toLowerCase();
@@ -937,13 +955,17 @@
     if (!channel || !channel.url) return;
 
     const opts = channel.options || {};
+    const ytMode = isYouTubeChannel(channel);
     const webOnly = isWebOnlyChannel(channel);
     const effectiveProxy =
+      !ytMode &&
       !webOnly &&
       (state.useProxy || forceProxy || Boolean(opts["http-referrer"] || opts["http-user-agent"]));
     state.activeChannelId = channel.id;
     el.playerChannelName.textContent = channel.name;
-    el.playerChannelGroup.textContent = webOnly
+    el.playerChannelGroup.textContent = ytMode
+      ? `${channel.group || "Live TV"} · YouTube Live 24 Jam`
+      : webOnly
       ? `${channel.group || "TV Swasta"} · Siaran Web Resmi (Edge App Mode)`
       : `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
     resetQualityState();
@@ -951,6 +973,23 @@
     updatePlayerEpgLine(channel);
 
     renderChannelList();
+
+    // Direct inline YouTube Live 24/7 embed playback
+    if (ytMode && el.youtubeFrame) {
+      destroyHls();
+      el.video.pause();
+      el.video.removeAttribute("src");
+      el.video.load();
+      el.btnRetryStream.hidden = true;
+      el.btnTryProxy.hidden = true;
+      el.playerStage.classList.add("youtube-active");
+      el.youtubeFrame.hidden = false;
+      el.youtubeFrame.src = channel.url;
+      setStreamState("live", "LIVE YT", null);
+      return;
+    }
+
+    stopYouTubeFrame();
 
     // Direct web-mode channels (RCTI+, Vidio, etc.) open in Edge App Mode on the same monitor
     if (webOnly) {
@@ -1150,7 +1189,11 @@
         ? `<img src="${escapeHtml(ch.logo)}" alt="" loading="lazy" onerror="this.remove();" />`
         : escapeHtml(getMonogram(ch.name));
 
-      const webBadge = isWebOnlyChannel(ch) ? " · Web Resmi" : "";
+      const webBadge = isYouTubeChannel(ch)
+        ? " · YouTube 24J"
+        : isWebOnlyChannel(ch)
+        ? " · Web Resmi"
+        : "";
       btn.innerHTML = `
         <span class="channel-num">${String(ch.number).padStart(2, "0")}</span>
         <span class="channel-avatar">${avatarContent}</span>

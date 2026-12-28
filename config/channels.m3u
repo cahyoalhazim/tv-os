@@ -78,9 +78,9 @@ https://video.detik.com/trans7/smil:trans7.smil/index.m3u8
 https://xtdslboppkkv-pull.bpmedialive.com/live/beritasatu/abr.m3u8
 
 #EXTINF:-1 tvg-id="KompasTV.id@SD" tvg-name="Kompas TV" tvg-logo="https://i.imgur.com/bD6UHeZ.png" group-title="Indonesia Nasional",Kompas TV
-#EXTVLCOPT:http-referrer=https://www.dens.tv/
+#EXTVLCOPT:mode=youtube
 #EXTVLCOPT:web-url=https://www.kompas.tv/live
-https://op-group1-swiftservehd-1.dens.tv/h/h234/index.m3u8
+https://www.youtube.com/embed/live_stream?channel=UC5BMIWZe9isJXLZZWPWvBlg&autoplay=1&rel=0
 
 #EXTINF:-1 tvg-id="RTV.id@SD" tvg-name="RTV" group-title="Indonesia Nasional",RTV
 #EXTVLCOPT:http-referrer=https://www.rtv.co.id/
@@ -88,12 +88,14 @@ https://op-group1-swiftservehd-1.dens.tv/h/h234/index.m3u8
 https://rtvstream.rtv.co.id:4555/hls/rtv.m3u8
 
 #EXTINF:-1 tvg-id="GarudaTV.id@SD" tvg-name="Garuda TV" group-title="Indonesia Nasional",Garuda TV
+#EXTVLCOPT:mode=youtube
 #EXTVLCOPT:web-url=https://garuda.tv/live/
-https://hgmtv.com:19360/garudatvlivestreaming/garudatvlivestreaming.m3u8
+https://www.youtube.com/embed/live_stream?channel=UCmXp0n4Oq8DGzjRZj3EvG4Q&autoplay=1&rel=0
 
 #EXTINF:-1 tvg-id="TVRParlemen.id@SD" tvg-name="TVR Parlemen" group-title="Indonesia Nasional",TVR Parlemen
+#EXTVLCOPT:mode=youtube
 #EXTVLCOPT:web-url=https://tvrparlemen.dpr.go.id/
-https://ssv1.dpr.go.id/golive/livestream/playlist.m3u8
+https://www.youtube.com/embed/live_stream?channel=UCK-mqog3-tfRX8Zu5zcz9DQ&autoplay=1&rel=0
 
 # === TVRI DAERAH & DUNIA ===
 #EXTINF:-1 tvg-id="TVRI.id@Jakarta" tvg-name="TVRI Jakarta" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Jakarta
@@ -307,9 +309,10 @@ https://www.rctiplus.com/tv/mnctv
 #EXTVLCOPT:mode=web
 https://www.rctiplus.com/tv/gtv
 
-#EXTINF:-1 tvg-id="iNews.web" tvg-name="iNews (Web Resmi)" group-title="TV Swasta (Web)",iNews
-#EXTVLCOPT:mode=web
-https://www.rctiplus.com/tv/inews
+#EXTINF:-1 tvg-id="iNews.yt" tvg-name="iNews (YouTube 24J)" group-title="Indonesia Nasional",iNews (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.rctiplus.com/tv/inews
+https://www.youtube.com/embed/live_stream?channel=UCoSkllfpgmFHtbVK835QaQg&autoplay=1&rel=0
 
 #EXTINF:-1 tvg-id="SCTV.web" tvg-name="SCTV (Web Resmi)" group-title="TV Swasta (Web)",SCTV
 #EXTVLCOPT:mode=web
@@ -323,10 +326,6 @@ https://www.vidio.com/live/205-indosiar
 #EXTVLCOPT:mode=web
 https://www.vidio.com/live/8237-mentari-tv
 
-#EXTINF:-1 tvg-id="KompasTV.web" tvg-name="Kompas TV (Web Resmi)" group-title="TV Swasta (Web)",Kompas TV (Web)
-#EXTVLCOPT:mode=web
-https://www.kompas.tv/live
-
 #EXTINF:-1 tvg-id="TransTV.web" tvg-name="Trans TV (Web Resmi)" group-title="TV Swasta (Web)",Trans TV (Web)
 #EXTVLCOPT:mode=web
 https://www.transtv.co.id/live
@@ -334,4 +333,46 @@ https://www.transtv.co.id/live
 #EXTINF:-1 tvg-id="Trans7.web" tvg-name="Trans7 (Web Resmi)" group-title="TV Swasta (Web)",Trans7 (Web)
 #EXTVLCOPT:mode=web
 https://www.trans7.co.id/live-streaming
+
+# === YOUTUBE LIVE 24 JAM (RESMI, PUTAR LANGSUNG DI DALAM PLAYER) ===
+#EXTINF:-1 tvg-id="tvOne.yt" tvg-name="tvOne (YouTube 24J)" group-title="YouTube Live 24J",tvOne (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@tvOneNews/live
+https://www.youtube.com/embed/live_stream?channel=UCER4rvDnRBPr_ncYW4UCZjg&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="MetroTV.yt" tvg-name="Metro TV (YouTube 24J)" group-title="YouTube Live 24J",Metro TV (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@metrotvnews/live
+https://www.youtube.com/embed/live_stream?channel=UCzl0OrB3-ehunyotIQvK77A&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="AlJazeeraEN.yt" tvg-name="Al Jazeera EN (YouTube 24J)" group-title="YouTube Live 24J",Al Jazeera EN (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@aljazeeraenglish/live
+https://www.youtube.com/embed/live_stream?channel=UCNye-wNBqNL5ZzHSJj3l8Bg&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="DWNews.yt" tvg-name="DW News (YouTube 24J)" group-title="YouTube Live 24J",DW News (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@dwnews/live
+https://www.youtube.com/embed/live_stream?channel=UCknLrEdhRCp1aegoMqRaCZg&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="France24EN.yt" tvg-name="France 24 EN (YouTube 24J)" group-title="YouTube Live 24J",France 24 EN (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@France24_en/live
+https://www.youtube.com/embed/live_stream?channel=UCQfwfsi5VrQ8yKZ-UWmAEFg&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="CNA.yt" tvg-name="CNA (YouTube 24J)" group-title="YouTube Live 24J",CNA (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@channelnewsasia/live
+https://www.youtube.com/embed/live_stream?channel=UC83jt4dlz1Gjl58fzQrrKZg&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="ABCAustralia.yt" tvg-name="ABC News AU (YouTube 24J)" group-title="YouTube Live 24J",ABC News AU (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@abcnewsaustralia/live
+https://www.youtube.com/embed/live_stream?channel=UCVgO39Bk5sMo66-6o6Spn6Q&autoplay=1&rel=0
+
+#EXTINF:-1 tvg-id="SkyNews.yt" tvg-name="Sky News (YouTube 24J)" group-title="YouTube Live 24J",Sky News (YouTube 24J)
+#EXTVLCOPT:mode=youtube
+#EXTVLCOPT:web-url=https://www.youtube.com/@SkyNews/live
+https://www.youtube.com/embed/live_stream?channel=UCoMdktPbSTixAyNGwb-UYkQ&autoplay=1&rel=0
+
 
