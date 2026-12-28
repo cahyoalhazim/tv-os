@@ -16,6 +16,24 @@
       ? window.location.origin
       : "http://localhost:8000";
 
+  const QUALITY_STORAGE_KEY = "smarttv_preferred_quality";
+
+  function loadPreferredQuality() {
+    try {
+      return window.localStorage.getItem(QUALITY_STORAGE_KEY) || "auto";
+    } catch {
+      return "auto";
+    }
+  }
+
+  function savePreferredQuality(value) {
+    try {
+      window.localStorage.setItem(QUALITY_STORAGE_KEY, String(value));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const state = {
     apps: [],
     settings: {},
@@ -27,6 +45,10 @@
     channelStatuses: {}, // channelId -> 'live' | 'loading' | 'error'
     useProxy: false,
     hls: null,
+    qualityLevels: [],
+    selectedQualityLevel: -1, // -1 = Auto
+    currentPlayingHeight: null,
+    preferredQuality: loadPreferredQuality(), // "auto" or height string e.g. "720", "480", "1080"
     hudTimer: null,
     backendOnline: false,
     edgeFound: false,
@@ -75,6 +97,12 @@
     btnNextChannel: document.getElementById("btn-next-channel"),
     btnMute: document.getElementById("btn-mute"),
     volumeSlider: document.getElementById("volume-slider"),
+    qualityControl: document.getElementById("quality-control"),
+    btnQualityMenu: document.getElementById("btn-quality-menu"),
+    qualityBtnLabel: document.getElementById("quality-btn-label"),
+    qualityMenu: document.getElementById("quality-menu"),
+    qualityMenuHint: document.getElementById("quality-menu-hint"),
+    qualityOptions: document.getElementById("quality-options"),
     btnToggleProxy: document.getElementById("btn-toggle-proxy"),
     btnReloadStream: document.getElementById("btn-reload-stream"),
     btnFullscreen: document.getElementById("btn-fullscreen"),
@@ -461,6 +489,7 @@
     document.body.style.overflow = "";
     clearTimeout(state.hudTimer);
     el.playerStage.classList.remove("controls-hidden");
+    resetQualityState();
     updatePlayPauseIcon();
   }
 
@@ -512,6 +541,216 @@
     return proxyUrl;
   }
 
+  function formatBitrate(bps) {
+    if (!bps || bps <= 0) return "";
+    if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`;
+    return `${Math.round(bps / 1000)} kbps`;
+  }
+
+  function getResolutionTag(height) {
+    if (!height) return "";
+    if (height >= 2160) return "4K";
+    if (height >= 1080) return "Full HD";
+    if (height >= 720) return "HD";
+    if (height >= 480) return "SD";
+    return "Hemat";
+  }
+
+  function resetQualityState() {
+    state.qualityLevels = [];
+    state.selectedQualityLevel = -1;
+    state.currentPlayingHeight = null;
+    closeQualityMenu();
+    updateQualityIndicators();
+    renderQualityMenu();
+  }
+
+  function buildQualityOptions(levels) {
+    if (!Array.isArray(levels) || levels.length === 0) return [];
+    const byKey = new Map();
+
+    levels.forEach((lvl, idx) => {
+      const height = Number(lvl.height) || 0;
+      const bitrate = Number(lvl.bitrate) || 0;
+      const key = height > 0 ? `h:${height}` : `b:${idx}`;
+      const existing = byKey.get(key);
+      if (!existing || bitrate > existing.bitrate) {
+        byKey.set(key, {
+          levelIndex: idx,
+          height,
+          bitrate,
+          label: height > 0 ? `${height}p` : formatBitrate(bitrate) || `Kualitas ${idx + 1}`,
+          tag: getResolutionTag(height),
+        });
+      }
+    });
+
+    return Array.from(byKey.values()).sort((a, b) => {
+      if (b.height !== a.height) return b.height - a.height;
+      return b.bitrate - a.bitrate;
+    });
+  }
+
+  function updateQualityIndicators() {
+    const isManual = state.selectedQualityLevel >= 0;
+    const selectedOpt = state.qualityLevels.find((q) => q.levelIndex === state.selectedQualityLevel);
+    const activeHeightText = state.currentPlayingHeight ? `${state.currentPlayingHeight}p` : "";
+
+    el.btnQualityMenu.classList.toggle("manual-locked", isManual);
+
+    if (isManual && selectedOpt) {
+      el.qualityBtnLabel.textContent = selectedOpt.label;
+      el.qualityMenuHint.textContent = `Manual · ${selectedOpt.label}`;
+      el.playerQualityBadge.textContent = selectedOpt.label;
+      el.playerQualityBadge.hidden = false;
+    } else {
+      el.qualityBtnLabel.textContent = activeHeightText ? `Auto (${activeHeightText})` : "Auto";
+      el.qualityMenuHint.textContent = activeHeightText ? `Auto · ${activeHeightText}` : "Otomatis";
+      if (activeHeightText) {
+        el.playerQualityBadge.textContent = activeHeightText;
+        el.playerQualityBadge.hidden = false;
+      } else {
+        el.playerQualityBadge.hidden = true;
+      }
+    }
+  }
+
+  function renderQualityMenu() {
+    el.qualityOptions.innerHTML = "";
+
+    const checkSvg = `
+      <svg class="quality-check" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M4.5 10.5L8.2 14.2L15.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+
+    const autoBtn = document.createElement("button");
+    autoBtn.type = "button";
+    autoBtn.className = `quality-option${state.selectedQualityLevel === -1 ? " selected" : ""}`;
+    autoBtn.setAttribute("role", "menuitemradio");
+    autoBtn.setAttribute("aria-checked", String(state.selectedQualityLevel === -1));
+    const autoSub = state.currentPlayingHeight ? `${state.currentPlayingHeight}p` : "Otomatis";
+    autoBtn.innerHTML = `
+      <span class="quality-opt-main">
+        <span>Auto</span>
+        <span class="quality-opt-tag">Adaptif</span>
+      </span>
+      <span class="quality-opt-meta">
+        <span>${escapeHtml(autoSub)}</span>
+        ${state.selectedQualityLevel === -1 ? checkSvg : ""}
+      </span>
+    `;
+    autoBtn.addEventListener("click", () => selectQuality(-1));
+    el.qualityOptions.appendChild(autoBtn);
+
+    if (state.qualityLevels.length === 0) {
+      const note = document.createElement("div");
+      note.className = "quality-empty";
+      note.textContent = "Stream ini hanya menyediakan 1 tingkat kualitas.";
+      el.qualityOptions.appendChild(note);
+      return;
+    }
+
+    for (const opt of state.qualityLevels) {
+      const isSelected = state.selectedQualityLevel === opt.levelIndex;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `quality-option${isSelected ? " selected" : ""}`;
+      btn.setAttribute("role", "menuitemradio");
+      btn.setAttribute("aria-checked", String(isSelected));
+      btn.dataset.qualityHeight = String(opt.height || "");
+      btn.innerHTML = `
+        <span class="quality-opt-main">
+          <span>${escapeHtml(opt.label)}</span>
+          ${opt.tag ? `<span class="quality-opt-tag">${escapeHtml(opt.tag)}</span>` : ""}
+        </span>
+        <span class="quality-opt-meta">
+          ${opt.bitrate ? `<span>${escapeHtml(formatBitrate(opt.bitrate))}</span>` : ""}
+          ${isSelected ? checkSvg : ""}
+        </span>
+      `;
+      btn.addEventListener("click", () => selectQuality(opt.levelIndex));
+      el.qualityOptions.appendChild(btn);
+    }
+  }
+
+  function selectQuality(levelIndex, { persist = true, notify = true } = {}) {
+    state.selectedQualityLevel = levelIndex;
+
+    if (state.hls) {
+      state.hls.currentLevel = levelIndex;
+    }
+
+    const chosen = state.qualityLevels.find((q) => q.levelIndex === levelIndex);
+    if (levelIndex >= 0 && chosen && chosen.height) {
+      state.currentPlayingHeight = chosen.height;
+    }
+
+    if (persist) {
+      state.preferredQuality =
+        levelIndex === -1 ? "auto" : String(chosen && chosen.height ? chosen.height : "auto");
+      savePreferredQuality(state.preferredQuality);
+    }
+
+    updateQualityIndicators();
+    renderQualityMenu();
+    closeQualityMenu();
+
+    if (notify) {
+      const label = levelIndex === -1 ? "Auto (Adaptif)" : chosen ? chosen.label : "Manual";
+      showToast(`Kualitas video diubah ke ${label}.`, "info", 2200);
+    }
+  }
+
+  function applyPreferredQuality() {
+    if (!state.hls || state.qualityLevels.length === 0) return;
+    if (state.preferredQuality === "auto") {
+      state.selectedQualityLevel = -1;
+      state.hls.currentLevel = -1;
+      return;
+    }
+
+    const desiredHeight = Number(state.preferredQuality);
+    if (!desiredHeight) return;
+
+    // Pick exact match, otherwise closest available resolution
+    let best = state.qualityLevels.find((q) => q.height === desiredHeight);
+    if (!best) {
+      best = state.qualityLevels.reduce((closest, candidate) => {
+        if (!closest) return candidate;
+        return Math.abs(candidate.height - desiredHeight) < Math.abs(closest.height - desiredHeight)
+          ? candidate
+          : closest;
+      }, null);
+    }
+
+    if (best) {
+      selectQuality(best.levelIndex, { persist: false, notify: false });
+    }
+  }
+
+  function openQualityMenu() {
+    renderQualityMenu();
+    el.qualityMenu.hidden = false;
+    el.btnQualityMenu.setAttribute("aria-expanded", "true");
+    clearTimeout(state.hudTimer);
+    el.playerStage.classList.remove("controls-hidden");
+  }
+
+  function closeQualityMenu() {
+    if (!el.qualityMenu) return;
+    el.qualityMenu.hidden = true;
+    el.btnQualityMenu.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleQualityMenu() {
+    if (el.qualityMenu.hidden) {
+      openQualityMenu();
+    } else {
+      closeQualityMenu();
+      resetHudIdleTimer();
+    }
+  }
+
   function playChannel(channel, { forceProxy = false } = {}) {
     if (!channel || !channel.url) return;
 
@@ -521,7 +760,7 @@
     state.activeChannelId = channel.id;
     el.playerChannelName.textContent = channel.name;
     el.playerChannelGroup.textContent = `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
-    el.playerQualityBadge.hidden = true;
+    resetQualityState();
 
     renderChannelList();
     setStreamState("loading", "Memuat...", {
@@ -550,13 +789,14 @@
       let mediaRecoveryAttempts = 0;
 
       hls.on(window.Hls.Events.MANIFEST_PARSED, (_evt, data) => {
-        if (data.levels && data.levels.length > 0) {
-          const topLevel = data.levels[data.levels.length - 1];
-          if (topLevel && topLevel.height) {
-            el.playerQualityBadge.textContent = `${topLevel.height}p`;
-            el.playerQualityBadge.hidden = false;
-          }
+        state.qualityLevels = buildQualityOptions(data.levels || hls.levels || []);
+        applyPreferredQuality();
+        if (!state.currentPlayingHeight && state.qualityLevels.length > 0) {
+          state.currentPlayingHeight = state.qualityLevels[0].height || null;
         }
+        updateQualityIndicators();
+        renderQualityMenu();
+
         el.video.play().catch(() => {
           // Autoplay may require click if unmuted
           setStreamState("live", "Siap Putar", null);
@@ -567,8 +807,11 @@
       hls.on(window.Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
         const level = hls.levels[data.level];
         if (level && level.height) {
-          el.playerQualityBadge.textContent = `${level.height}p`;
-          el.playerQualityBadge.hidden = false;
+          state.currentPlayingHeight = level.height;
+          updateQualityIndicators();
+          if (!el.qualityMenu.hidden) {
+            renderQualityMenu();
+          }
         }
       });
 
@@ -775,9 +1018,14 @@
   function resetHudIdleTimer() {
     el.playerStage.classList.remove("controls-hidden");
     clearTimeout(state.hudTimer);
-    if (!el.iptvModal.hidden && !el.video.paused) {
+    if (!el.iptvModal.hidden && !el.video.paused && el.qualityMenu.hidden) {
       state.hudTimer = window.setTimeout(() => {
-        if (!el.iptvModal.hidden && !el.video.paused && el.overlayState.hidden) {
+        if (
+          !el.iptvModal.hidden &&
+          !el.video.paused &&
+          el.overlayState.hidden &&
+          el.qualityMenu.hidden
+        ) {
           el.playerStage.classList.add("controls-hidden");
         }
       }, 3200);
@@ -928,6 +1176,17 @@
       resetHudIdleTimer();
     });
 
+    el.btnQualityMenu.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      toggleQualityMenu();
+    });
+    document.addEventListener("click", (evt) => {
+      if (!el.qualityMenu.hidden && !el.qualityControl.contains(evt.target)) {
+        closeQualityMenu();
+        resetHudIdleTimer();
+      }
+    });
+
     el.btnReloadStream.addEventListener("click", () => {
       const active = getActiveChannel();
       if (active) playChannel(active);
@@ -1003,7 +1262,10 @@
       if (!el.iptvModal.hidden) {
         if (evt.key === "Escape") {
           evt.preventDefault();
-          if (document.fullscreenElement) {
+          if (!el.qualityMenu.hidden) {
+            closeQualityMenu();
+            resetHudIdleTimer();
+          } else if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
           } else {
             closeIptvModal();
@@ -1011,7 +1273,12 @@
           return;
         }
 
-        if (isTextInputFocused()) return;
+        if (
+          isTextInputFocused() ||
+          (evt.target && evt.target.closest && evt.target.closest("input, textarea, select, [contenteditable]"))
+        ) {
+          return;
+        }
 
         if (evt.code === "Space") {
           evt.preventDefault();
@@ -1020,6 +1287,9 @@
         } else if (evt.key === "f" || evt.key === "F") {
           evt.preventDefault();
           togglePlayerFullscreen();
+        } else if (evt.key === "q" || evt.key === "Q") {
+          evt.preventDefault();
+          toggleQualityMenu();
         } else if (evt.key === "m" || evt.key === "M") {
           evt.preventDefault();
           toggleMute();

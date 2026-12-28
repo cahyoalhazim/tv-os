@@ -214,6 +214,36 @@
           </div>
 
           <div class="controls-right">
+            <div class="quality-control" id="quality-control">
+              <button
+                type="button"
+                class="ctrl-pill-btn quality-trigger"
+                id="btn-quality-menu"
+                title="Pilih kualitas video (Q)"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="quality-menu"
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M3.5 6h13M3.5 10h13M3.5 14h13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                  <circle cx="7" cy="6" r="1.8" fill="currentColor"/>
+                  <circle cx="13" cy="10" r="1.8" fill="currentColor"/>
+                  <circle cx="9" cy="14" r="1.8" fill="currentColor"/>
+                </svg>
+                <span id="quality-btn-label">Auto</span>
+              </button>
+
+              <div class="quality-menu" id="quality-menu" role="menu" aria-label="Pilih kualitas video" hidden>
+                <div class="quality-menu-header">
+                  <span>Kualitas Video</span>
+                  <span class="quality-menu-hint" id="quality-menu-hint">Otomatis</span>
+                </div>
+                <div class="quality-options" id="quality-options">
+                  <!-- Populated dynamically from hls.levels -->
+                </div>
+              </div>
+            </div>
+
             <button type="button" class="ctrl-pill-btn" id="btn-toggle-proxy" title="Aktifkan proxy backend lokal jika stream terkena blokir CORS">
               <span class="proxy-dot" id="proxy-dot"></span>
               <span>Proxy CORS</span>

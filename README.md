@@ -82,6 +82,7 @@ Gunakan tombol **+ Tambah App** di kanan atas Dashboard, atau tambahkan objek ba
 | **Klik kartu** | Membuka Live TV Lokal atau meluncurkan Edge App Mode |
 | **`Alt + F4`** | Menutup jendela Edge App Mode (Netflix/Vidio/YouTube) & kembali ke Dashboard |
 | **`F` / Klik ganda video** | Toggle *fullscreen* pemutar Live TV |
+| **`Q`** | Buka/tutup menu pilihan kualitas video (`Auto`, `1080p`, `720p`, `480p`, `360p`) |
 | **`Spasi`** | Play / Pause pemutar TV |
 | **`M`** | Mute / Unmute suara |
 | **`↑` / `↓`** | Naikkan / turunkan volume (±10%) |
