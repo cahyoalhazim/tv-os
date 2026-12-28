@@ -4,7 +4,7 @@
     "subtitle": "Windows 10 Entertainment Hub",
     "edge_path": "",
     "edge_args": [
-      "--start-fullscreen"
+      "--start-maximized"
     ]
   },
   "apps": [

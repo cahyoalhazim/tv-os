@@ -15,6 +15,7 @@ import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -38,9 +39,25 @@ def get_base_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def get_bundle_dir() -> Path | None:
+    meipass = getattr(sys, "_MEIPASS", None)
+    return Path(meipass) if meipass else None
+
+
+def resolve_dir(name: str) -> Path:
+    """Prefer external folder beside SmartTV.exe (zero-compile), fall back to embedded bundle if missing."""
+    external = BASE_DIR / name
+    if external.is_dir():
+        return external
+    bundle = get_bundle_dir()
+    if bundle and (bundle / name).is_dir():
+        return bundle / name
+    return external
+
+
 BASE_DIR = get_base_dir()
-CONFIG_DIR = BASE_DIR / "config"
-DASHBOARD_DIR = BASE_DIR / "dashboard"
+CONFIG_DIR = resolve_dir("config")
+DASHBOARD_DIR = resolve_dir("dashboard")
 APPS_CONFIG_PATH = CONFIG_DIR / "apps.json"
 CHANNELS_M3U_PATH = CONFIG_DIR / "channels.m3u"
 CHANNELS_JSON_PATH = CONFIG_DIR / "channels.json"
@@ -333,6 +350,7 @@ def health_check() -> JSONResponse:
     return JSONResponse(
         {
             "status": "ok",
+            "service": "smart-tv-dashboard",
             "platform": platform.system(),
             "edge_found": bool(edge_path),
             "edge_path": edge_path,
@@ -464,12 +482,10 @@ def launch_app(app_id: str) -> JSONResponse:
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "stdin": subprocess.DEVNULL,
+        "close_fds": True,
     }
     if platform.system() == "Windows":
-        popen_kwargs["creationflags"] = (
-            getattr(subprocess, "DETACHED_PROCESS", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     else:
         popen_kwargs["start_new_session"] = True
 
@@ -664,23 +680,55 @@ def serve_dashboard_asset(asset_path: str) -> FileResponse:
 def _is_bridge_running(host: str, port: int) -> bool:
     try:
         resp = requests.get(f"http://{host}:{port}/api/health", timeout=0.8)
-        return resp.status_code == 200
-    except requests.RequestException:
+        if resp.status_code != 200:
+            return False
+        data = resp.json()
+        return data.get("service") == "smart-tv-dashboard"
+    except Exception:
         return False
 
 
+def _is_port_free(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def _choose_port(host: str, preferred_port: int) -> int:
+    if _is_port_free(host, preferred_port):
+        return preferred_port
+    for candidate in range(preferred_port + 1, preferred_port + 25):
+        if _is_port_free(host, candidate):
+            return candidate
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((host, 0))
+        return int(sock.getsockname()[1])
+
+
+def _get_dashboard_edge_profile_dir() -> str:
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        profile_dir = Path(local_app_data) / "SmartTVDashboard" / "edge-profile"
+    else:
+        profile_dir = BASE_DIR / ".edge-profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    return str(profile_dir)
+
+
 def open_dashboard_ui(url: str) -> None:
-    """Open the Smart TV Dashboard via Madify (if present) or Microsoft Edge App Mode Fullscreen."""
+    """Open the Smart TV Dashboard via Madify (if present) or Microsoft Edge App Mode."""
     popen_kwargs: dict[str, Any] = {
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "stdin": subprocess.DEVNULL,
+        "close_fds": True,
     }
     if platform.system() == "Windows":
-        popen_kwargs["creationflags"] = (
-            getattr(subprocess, "DETACHED_PROCESS", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     else:
         popen_kwargs["start_new_session"] = True
 
@@ -694,7 +742,8 @@ def open_dashboard_ui(url: str) -> None:
             subprocess.Popen([candidate, url], **popen_kwargs)
             return
 
-    # 2. Launch Microsoft Edge App Mode Fullscreen
+    # 2. Launch Microsoft Edge App Mode with an isolated profile so Startup Boost / existing
+    # Edge processes cannot hijack flags or trigger the Windows 10 blank-white fullscreen bug.
     custom_edge = ""
     try:
         custom_edge = load_apps_config().get("settings", {}).get("edge_path", "")
@@ -703,7 +752,17 @@ def open_dashboard_ui(url: str) -> None:
 
     edge_path = find_edge_executable(custom_edge)
     if edge_path:
-        subprocess.Popen([edge_path, f"--app={url}", "--start-fullscreen"], **popen_kwargs)
+        cmd = [
+            edge_path,
+            f"--app={url}",
+            "--start-maximized",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-features=msEdgeSidebarV2",
+        ]
+        if platform.system() == "Windows":
+            cmd.append(f"--user-data-dir={_get_dashboard_edge_profile_dir()}")
+        subprocess.Popen(cmd, **popen_kwargs)
         return
 
     # 3. Fallback to default browser
@@ -711,32 +770,47 @@ def open_dashboard_ui(url: str) -> None:
 
 
 def _open_when_ready(host: str, port: int, ui_url: str) -> None:
-    for _ in range(40):
+    for _ in range(60):
         if _is_bridge_running(host, port):
             open_dashboard_ui(ui_url)
             return
         time.sleep(0.15)
-    open_dashboard_ui(ui_url)
+    logging.error("Smart TV server failed to become ready at %s", ui_url)
 
 
 def main() -> None:
     global _UVICORN_SERVER
     import uvicorn
 
-    port = int(os.environ.get("TV_PORT", "8000"))
+    preferred_port = int(os.environ.get("TV_PORT", "8000"))
     host = os.environ.get("TV_HOST", "127.0.0.1")
-    ui_url = f"http://localhost:{port}"
 
     auto_open = (
         "--no-browser" not in sys.argv
         and (getattr(sys, "frozen", False) or "--open" in sys.argv)
     )
 
-    # Single-instance guard: if already running, just reopen Dashboard UI and exit cleanly
-    if _is_bridge_running(host, port):
+    # Single-instance guard: if our bridge is already running, just reopen Dashboard UI and exit cleanly
+    if _is_bridge_running(host, preferred_port):
         if auto_open:
-            open_dashboard_ui(ui_url)
+            open_dashboard_ui(f"http://{host}:{preferred_port}")
         return
+
+    port = _choose_port(host, preferred_port)
+    # Always use explicit 127.0.0.1 (never localhost) to avoid Windows IPv6 ::1 lookup hangs
+    ui_url = f"http://{host}:{port}"
+
+    # PyInstaller --noconsole sets sys.stdout/sys.stderr to None, which crashes uvicorn's default log_config
+    has_console = sys.stdout is not None and sys.stderr is not None
+    if not has_console:
+        try:
+            logging.basicConfig(
+                filename=str(BASE_DIR / "smarttv.log"),
+                level=logging.WARNING,
+                format="%(asctime)s [%(levelname)s] %(message)s",
+            )
+        except OSError:
+            logging.basicConfig(handlers=[logging.NullHandler()], level=logging.WARNING)
 
     if auto_open:
         threading.Thread(
@@ -744,15 +818,6 @@ def main() -> None:
             args=(host, port, ui_url),
             daemon=True,
         ).start()
-
-    # PyInstaller --noconsole sets sys.stdout/sys.stderr to None, which crashes uvicorn's default log_config
-    has_console = sys.stdout is not None and sys.stderr is not None
-    if not has_console:
-        logging.basicConfig(
-            filename=str(BASE_DIR / "smarttv.log"),
-            level=logging.WARNING,
-            format="%(asctime)s [%(levelname)s] %(message)s",
-        )
 
     config = uvicorn.Config(
         app,

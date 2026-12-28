@@ -6,9 +6,10 @@
   <title>Smart TV Dashboard — Windows 10</title>
   <meta name="description" content="Dashboard Smart TV ringan untuk Windows 10 dengan pemutar Live TV IPTV (hls.js) dan launcher Microsoft Edge App Mode untuk streaming DRM native." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%2312161f'/%3E%3Crect x='4.5' y='6' width='19' height='13' rx='2.5' fill='none' stroke='%23f4f6fa' stroke-width='2'/%3E%3Cpath d='M10 22h8M14 19v3' stroke='%23f4f6fa' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M12 10l5 2.5-5 2.5z' fill='%2322c55e'/%3E%3C/svg%3E" />
+  <style>html,body{margin:0;padding:0;background:#090b0f;color:#f4f6fa;}</style>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="app.js" defer></script>
@@ -46,6 +47,13 @@
               <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.75h-3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span>Muat Ulang</span>
+          </button>
+
+          <button type="button" class="icon-action-btn" id="btn-toggle-home-fs" title="Toggle layar penuh (F11)">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Layar Penuh</span>
           </button>
 
           <button type="button" class="icon-action-btn primary-action" id="btn-open-add-app" title="Tambah shortcut layanan streaming ke config/apps.json">

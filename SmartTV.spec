@@ -15,7 +15,10 @@ a = Analysis(
     ["launcher.py"],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[
+        ("config", "config"),
+        ("dashboard", "dashboard"),
+    ],
     hiddenimports=[
         "uvicorn.logging",
         "uvicorn.loops",

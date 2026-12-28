@@ -68,12 +68,38 @@ jobs:
             if ($apps.total -lt 4) { throw "Apps count kurang dari 4" }
             if ($channels.count -lt 30) { throw "Channels count kurang dari 30" }
             if ($html -notmatch "Smart TV Dashboard") { throw "HTML Dashboard tidak valid" }
+            if ($health.service -ne "smart-tv-dashboard") { throw "Service identity mismatch" }
             Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/shutdown" -TimeoutSec 5 | Out-Null
             Start-Sleep -Seconds 1
           } finally {
             if (-not $proc.HasExited) {
               Stop-Process -Id $proc.Id -Force
             }
+          }
+
+          # Also verify standalone SmartTV.exe without external config/ or dashboard/
+          $soloDir = Join-Path $env:TEMP "SmartTV-Solo-Test"
+          if (Test-Path $soloDir) { Remove-Item $soloDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $soloDir | Out-Null
+          Copy-Item "dist\SmartTV.exe" -Destination "$soloDir\SmartTV.exe"
+          $soloProc = Start-Process -FilePath "$soloDir\SmartTV.exe" -ArgumentList "--no-browser" -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $h = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/health" -TimeoutSec 2
+                if ($h.service -eq "smart-tv-dashboard") { $ready = $true; break }
+              } catch {}
+            }
+            if (-not $ready) { throw "Standalone SmartTV.exe failed health check" }
+            $soloHtml = (Invoke-WebRequest -Uri "http://127.0.0.1:8000/" -UseBasicParsing -TimeoutSec 5).Content
+            if ($soloHtml -notmatch "Smart TV Dashboard") { throw "Standalone HTML fallback failed" }
+            Write-Host "Standalone embedded-fallback smoke test OK"
+            Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/shutdown" -TimeoutSec 5 | Out-Null
+            Start-Sleep -Seconds 1
+          } finally {
+            if (-not $soloProc.HasExited) { Stop-Process -Id $soloProc.Id -Force }
           }
 
       - name: Compress portable ZIP

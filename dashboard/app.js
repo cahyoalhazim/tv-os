@@ -839,6 +839,17 @@
       showToast("Konfigurasi apps.json & channels.m3u dimuat ulang.", "success");
     });
 
+    const btnToggleHomeFs = document.getElementById("btn-toggle-home-fs");
+    if (btnToggleHomeFs) {
+      btnToggleHomeFs.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      });
+    }
+
     const btnExitTv = document.getElementById("btn-exit-tv");
     if (btnExitTv) {
       btnExitTv.addEventListener("click", async () => {

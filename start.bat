@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 set "TV_HOST=127.0.0.1"
 set "TV_PORT=8000"
-set "TV_URL=http://localhost:%TV_PORT%"
+set "TV_URL=http://127.0.0.1:%TV_PORT%"
 
 :: 1. Cari Python (.venv -> python -> py)
 set "PY_CMD="
@@ -84,7 +84,9 @@ if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
 )
 
 if not "%EDGE_EXE%"=="" (
-    start "" "%EDGE_EXE%" --app=%TV_URL% --start-fullscreen
+    set "EDGE_PROFILE=%LocalAppData%\SmartTVDashboard\edge-profile"
+    if not exist "%EDGE_PROFILE%" mkdir "%EDGE_PROFILE%" >nul 2>&1
+    start "" "%EDGE_EXE%" --app=%TV_URL% --user-data-dir="%EDGE_PROFILE%" --start-maximized --no-first-run --no-default-browser-check --disable-features=msEdgeSidebarV2
 ) else (
     echo [WARN] Microsoft Edge tidak ditemukan di lokasi standar. Membuka di browser default...
     start "" "%TV_URL%"
