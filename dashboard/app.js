@@ -265,6 +265,10 @@
     return tag === "input" || tag === "textarea" || active.isContentEditable;
   }
 
+  function isNativeShell() {
+    return Boolean(window.pywebview && window.pywebview.api);
+  }
+
   /* --------------------------------------------------------------------------
      Digital Clock (Indonesian Locale)
      -------------------------------------------------------------------------- */
@@ -568,6 +572,14 @@
 
     cardEl.classList.add("launching");
     try {
+      if (isNativeShell() && app.url) {
+        const res = await window.pywebview.api.open_url(app.url);
+        if (res && res.ok === false) {
+          throw new Error(res.error || `Gagal membuka ${app.name}.`);
+        }
+        return;
+      }
+
       const bounds = getCurrentMonitorBounds();
       const resp = await fetch(`${API_BASE}/launch/${encodeURIComponent(app.id)}`, {
         method: "POST",
@@ -943,6 +955,14 @@
     if (!channel || !webUrl) return;
 
     try {
+      if (isNativeShell()) {
+        const res = await window.pywebview.api.open_url(webUrl);
+        if (res && res.ok === false) {
+          throw new Error(res.error || `Gagal membuka web resmi ${channel.name}.`);
+        }
+        return;
+      }
+
       const bounds = getCurrentMonitorBounds();
       const resp = await fetch(`${API_BASE}/launch-url`, {
         method: "POST",
@@ -978,7 +998,7 @@
     el.playerChannelGroup.textContent = ytMode
       ? `${channel.group || "Live TV"} · YouTube Live 24 Jam`
       : webOnly
-      ? `${channel.group || "TV Swasta"} · Siaran Web Resmi (Edge App Mode)`
+      ? `${channel.group || "TV Swasta"} · Siaran Web Resmi (${isNativeShell() ? "Dalam Jendela" : "Edge App Mode"})`
       : `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
     resetQualityState();
     updateWebFallbackButtons(channel);
@@ -1003,16 +1023,19 @@
 
     stopYouTubeFrame();
 
-    // Direct web-mode channels (RCTI+, Vidio, etc.) open in Edge App Mode on the same monitor
+    // Direct web-mode channels (RCTI+, Vidio, etc.) open in the same native window or Edge App Mode
     if (webOnly) {
       destroyHls();
       el.video.pause();
       el.video.removeAttribute("src");
       el.video.load();
+      const returnHint = isNativeShell()
+        ? "klik tombol ⌂ Beranda atau tekan Alt + H untuk kembali"
+        : "tekan Alt + F4 untuk kembali";
       setStreamState("live", "WEB RESMI", {
         loading: false,
         title: `${channel.name} — Siaran Web Resmi`,
-        desc: "Saluran ini tidak menyediakan URL .m3u8 publik. Klik tombol di bawah untuk memutar langsung di layar ini (tekan Alt + F4 untuk kembali).",
+        desc: `Saluran ini tidak menyediakan URL .m3u8 publik. Membuka langsung di jendela ini (${returnHint}).`,
         showActions: true,
       });
       el.btnRetryStream.hidden = true;
@@ -1376,6 +1399,10 @@
     const btnToggleHomeFs = document.getElementById("btn-toggle-home-fs");
     if (btnToggleHomeFs) {
       btnToggleHomeFs.addEventListener("click", () => {
+        if (isNativeShell() && window.pywebview.api.toggle_fullscreen) {
+          window.pywebview.api.toggle_fullscreen();
+          return;
+        }
         if (document.fullscreenElement) {
           document.exitFullscreen().catch(() => {});
         } else if (document.documentElement.requestFullscreen) {
@@ -1388,6 +1415,14 @@
     if (btnExitTv) {
       btnExitTv.addEventListener("click", async () => {
         showToast("Menutup Smart TV Dashboard...", "info", 2000);
+        if (isNativeShell() && window.pywebview.api.exit_app) {
+          try {
+            await window.pywebview.api.exit_app();
+          } catch {
+            // Window may already be destroyed
+          }
+          return;
+        }
         try {
           await fetch(`${API_BASE}/api/shutdown`, { method: "POST" });
         } catch {

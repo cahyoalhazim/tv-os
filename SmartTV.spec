@@ -1,15 +1,20 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 PyInstaller build spec for SmartTV.exe (Windows 10 64-bit)
-- Bundles only Python + FastAPI + Uvicorn + Requests into SmartTV.exe (no console window)
+- Bundles Python + FastAPI + Uvicorn + Requests + pywebview (Edge WebView2)
 - Keeps config/ and dashboard/ OUTSIDE the .exe so zero-compile editing stays 100% intact
+  (with embedded _MEIPASS fallback if SmartTV.exe is run standalone)
 """
 
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
 icon_file = Path("assets/smarttv.ico")
+
+webview_datas = collect_data_files("webview")
+webview_hidden = collect_submodules("webview")
 
 a = Analysis(
     ["launcher.py"],
@@ -18,6 +23,7 @@ a = Analysis(
     datas=[
         ("config", "config"),
         ("dashboard", "dashboard"),
+        *webview_datas,
     ],
     hiddenimports=[
         "uvicorn.logging",
@@ -35,6 +41,9 @@ a = Analysis(
         "uvicorn.lifespan.off",
         "anyio._backends._asyncio",
         "h11",
+        "clr",
+        "pythonnet",
+        *webview_hidden,
     ],
     hookspath=[],
     hooksconfig={},

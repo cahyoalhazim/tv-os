@@ -1167,6 +1167,220 @@ def _open_when_ready(host: str, port: int, ui_url: str) -> None:
     logging.error("Smart TV server failed to become ready at %s", ui_url)
 
 
+def _get_webview_storage_dir() -> str:
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        storage_dir = Path(local_app_data) / "SmartTVDashboard" / "webview2-profile"
+    else:
+        storage_dir = BASE_DIR / ".webview2-profile"
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    return str(storage_dir)
+
+
+def _build_home_overlay_js(home_url: str) -> str:
+    """Inject a discreet floating Home pill (Alt+H) on external streaming sites inside the single window."""
+    safe_home = json.dumps(home_url)
+    return f"""
+(() => {{
+  const HOME_URL = {safe_home};
+  if (window.__smartTvHomeBound) return;
+  window.__smartTvHomeBound = true;
+
+  const goHome = () => {{
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.go_home) {{
+      window.pywebview.api.go_home();
+    }} else {{
+      window.location.href = HOME_URL;
+    }}
+  }};
+
+  document.addEventListener("keydown", (evt) => {{
+    if (evt.altKey && (evt.key === "h" || evt.key === "H" || evt.key === "Home")) {{
+      evt.preventDefault();
+      goHome();
+    }} else if (evt.key === "F11") {{
+      evt.preventDefault();
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_fullscreen) {{
+        window.pywebview.api.toggle_fullscreen();
+      }}
+    }}
+  }}, true);
+
+  if (window.location.href.startsWith(HOME_URL)) return;
+  if (document.getElementById("__smarttv_home_pill")) return;
+
+  const pill = document.createElement("button");
+  pill.id = "__smarttv_home_pill";
+  pill.type = "button";
+  pill.textContent = "⌂ Beranda";
+  pill.title = "Kembali ke Smart TV Dashboard (Alt + H)";
+  pill.style.cssText = [
+    "position:fixed",
+    "top:12px",
+    "left:12px",
+    "z-index:2147483647",
+    "display:inline-flex",
+    "align-items:center",
+    "gap:6px",
+    "height:34px",
+    "padding:0 14px",
+    "border-radius:999px",
+    "border:1px solid rgba(255,255,255,0.28)",
+    "background:rgba(10,13,20,0.82)",
+    "color:#f8fafc",
+    "font:600 13px/1 'Segoe UI',system-ui,sans-serif",
+    "cursor:pointer",
+    "backdrop-filter:blur(10px)",
+    "box-shadow:0 8px 24px rgba(0,0,0,0.45)",
+    "opacity:0.35",
+    "transition:opacity 180ms ease,transform 180ms ease,background 180ms ease",
+  ].join(";");
+
+  let fadeTimer = null;
+  const showBriefly = () => {{
+    pill.style.opacity = "0.96";
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {{ pill.style.opacity = "0.28"; }}, 2600);
+  }};
+
+  pill.addEventListener("mouseenter", () => {{
+    clearTimeout(fadeTimer);
+    pill.style.opacity = "1";
+    pill.style.background = "rgba(15,20,30,0.96)";
+    pill.style.transform = "scale(1.04)";
+  }});
+  pill.addEventListener("mouseleave", () => {{
+    pill.style.background = "rgba(10,13,20,0.82)";
+    pill.style.transform = "scale(1)";
+    showBriefly();
+  }});
+  pill.addEventListener("click", (e) => {{
+    e.preventDefault();
+    e.stopPropagation();
+    goHome();
+  }});
+  document.addEventListener("mousemove", showBriefly, {{ passive: true }});
+
+  if (document.body) {{
+    document.body.appendChild(pill);
+    showBriefly();
+  }}
+}})();
+"""
+
+
+class _NativeTvApi:
+    """JS bridge exposed inside the single pywebview window."""
+
+    def __init__(self, home_url: str, server_ref: Any) -> None:
+        self._home_url = home_url
+        self._server_ref = server_ref
+        self._window: Any = None
+        self._fullscreen = False
+
+    def attach_window(self, window: Any) -> None:
+        self._window = window
+
+    def open_url(self, url: str) -> dict[str, Any]:
+        cleaned = str(url or "").strip()
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return {"ok": False, "error": "URL tidak valid."}
+        if self._window is not None:
+            self._window.load_url(cleaned)
+        return {"ok": True, "url": cleaned}
+
+    def go_home(self) -> dict[str, Any]:
+        if self._window is not None:
+            self._window.load_url(self._home_url)
+        return {"ok": True}
+
+    def toggle_fullscreen(self) -> dict[str, Any]:
+        if self._window is not None:
+            self._window.toggle_fullscreen()
+            self._fullscreen = not self._fullscreen
+        return {"ok": True, "fullscreen": self._fullscreen}
+
+    def exit_app(self) -> dict[str, Any]:
+        if self._server_ref is not None:
+            self._server_ref.should_exit = True
+        if self._window is not None:
+            self._window.destroy()
+        return {"ok": True}
+
+
+def _run_native_webview_shell(host: str, port: int, ui_url: str, server: Any) -> bool:
+    """Launch Smart TV Dashboard as a single native Edge WebView2 desktop window."""
+    try:
+        import webview
+    except Exception as exc:
+        logging.warning("pywebview tidak tersedia (%s), beralih ke Edge App Mode.", exc)
+        return False
+
+    server_thread = threading.Thread(target=server.run, daemon=True)
+    server_thread.start()
+
+    for _ in range(60):
+        if _is_bridge_running(host, port):
+            break
+        time.sleep(0.1)
+
+    app_title = "Smart TV"
+    try:
+        app_title = load_apps_config().get("settings", {}).get("title", "Smart TV")
+    except Exception:
+        pass
+
+    api = _NativeTvApi(ui_url, server)
+    window = webview.create_window(
+        title=app_title,
+        url=ui_url,
+        js_api=api,
+        width=1280,
+        height=720,
+        maximized=True,
+        background_color="#090b0f",
+    )
+    api.attach_window(window)
+
+    overlay_js = _build_home_overlay_js(ui_url)
+
+    def _on_loaded() -> None:
+        try:
+            current_url = str(window.get_current_url() or "")
+            if current_url and not current_url.startswith(ui_url):
+                window.evaluate_js(overlay_js)
+        except Exception as exc:
+            logging.debug("Gagal menyuntik tombol Beranda: %s", exc)
+
+    def _on_closed() -> None:
+        if server is not None:
+            server.should_exit = True
+
+    window.events.loaded += _on_loaded
+    window.events.closed += _on_closed
+
+    storage_dir = _get_webview_storage_dir()
+    gui_backend = "edgechromium" if platform.system() == "Windows" else None
+
+    try:
+        webview.start(
+            gui=gui_backend,
+            private_mode=False,
+            storage_path=storage_dir,
+            http_server=False,
+        )
+    except Exception as exc:
+        logging.error("Gagal menjalankan WebView2 (%s), fallback ke Edge App Mode.", exc)
+        open_dashboard_ui(ui_url)
+        server_thread.join()
+        return True
+
+    server.should_exit = True
+    server_thread.join(timeout=2.0)
+    return True
+
+
 def main() -> None:
     global _UVICORN_SERVER
     import uvicorn
@@ -1174,14 +1388,20 @@ def main() -> None:
     preferred_port = int(os.environ.get("TV_PORT", "8000"))
     host = os.environ.get("TV_HOST", "127.0.0.1")
 
-    auto_open = (
-        "--no-browser" not in sys.argv
-        and (getattr(sys, "frozen", False) or "--open" in sys.argv)
+    use_headless = "--no-browser" in sys.argv
+    force_browser = "--browser" in sys.argv
+    use_native = (
+        not use_headless
+        and not force_browser
+        and (getattr(sys, "frozen", False) or "--native" in sys.argv)
+    )
+    auto_open_browser = not use_headless and not use_native and (
+        force_browser or "--open" in sys.argv
     )
 
     # Single-instance guard: if our bridge is already running, just reopen Dashboard UI and exit cleanly
     if _is_bridge_running(host, preferred_port):
-        if auto_open:
+        if auto_open_browser or use_native:
             open_dashboard_ui(f"http://{host}:{preferred_port}")
         return
 
@@ -1201,13 +1421,6 @@ def main() -> None:
         except OSError:
             logging.basicConfig(handlers=[logging.NullHandler()], level=logging.WARNING)
 
-    if auto_open:
-        threading.Thread(
-            target=_open_when_ready,
-            args=(host, port, ui_url),
-            daemon=True,
-        ).start()
-
     config = uvicorn.Config(
         app,
         host=host,
@@ -1217,6 +1430,24 @@ def main() -> None:
     )
     server = uvicorn.Server(config)
     _UVICORN_SERVER = server
+
+    if use_native:
+        launched = _run_native_webview_shell(host, port, ui_url, server)
+        if launched:
+            return
+        # Fallback if pywebview isn't installed
+        threading.Thread(
+            target=_open_when_ready,
+            args=(host, port, ui_url),
+            daemon=True,
+        ).start()
+    elif auto_open_browser:
+        threading.Thread(
+            target=_open_when_ready,
+            args=(host, port, ui_url),
+            daemon=True,
+        ).start()
+
     server.run()
 
 

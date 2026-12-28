@@ -35,8 +35,10 @@ tv-os/
 ### Opsi A — Paket Portable `SmartTV.exe` (Tanpa Instal Python)
 1. Unduh **`SmartTV-Win10-Portable.zip`** dari tab **GitHub Actions / Releases** (atau build sendiri di Windows dengan klik ganda **`build_windows.bat`**).
 2. Ekstrak folder ZIP tersebut ke mana saja di Windows 10.
-3. Klik ganda **`SmartTV.exe`** — backend lokal menyala otomatis tanpa jendela terminal, dan Dashboard langsung terbuka *fullscreen* di Microsoft Edge App Mode (atau **Madify** jika `madify.exe` diletakkan di sebelah `SmartTV.exe`).
-4. Klik tombol **Keluar** di pojok kanan atas Dashboard untuk menutup jendela sekaligus mematikan server lokal.
+3. Klik ganda **`SmartTV.exe`** — aplikasi terbuka dalam **satu jendela desktop native** (Microsoft Edge WebView2) dengan profil tersimpan (login Netflix/Vidio/YouTube tetap aktif). Semua layanan streaming terbuka di jendela yang sama tanpa membuka jendela baru.
+4. Saat berada di halaman Netflix/Vidio/RCTI+, gunakan tombol melayang **`⌂ Beranda`** di pojok kiri atas atau tekan **`Alt + H`** untuk kembali ke Dashboard.
+5. Gunakan flag **`SmartTV.exe --browser`** jika ingin menjalankan di mode jendela Edge terpisah seperti versi sebelumnya.
+6. Klik tombol **Keluar** di pojok kanan atas Dashboard untuk menutup jendela sekaligus mematikan server lokal.
 
 > **Catatan Windows SmartScreen:** Karena `SmartTV.exe` belum menggunakan sertifikat *code-signing* berbayar, Windows SmartScreen mungkin muncul saat pertama kali dijalankan — klik **More info → Run anyway**.
 
@@ -56,7 +58,7 @@ https://contoh-stream-legal.com/live/index.m3u8
 
 Simpan file, lalu klik tombol **Muat Ulang** di Dashboard atau refresh browser (`F5`). File `config/channels.json` juga didukung otomatis jika tersedia.
 
-> **Catatan Saluran Swasta Indonesia:** Beberapa saluran swasta (RCTI, SCTV, Indosiar, MNCTV, GTV) tidak menyediakan URL `.m3u8` publik terbuka dan dapat ditonton secara legal melalui kartu **Vidio** atau shortcut **RCTI+** di Dashboard (Edge App Mode DRM native).
+> **Catatan Saluran Swasta Indonesia:** Beberapa saluran swasta (RCTI, SCTV, Indosiar, MNCTV, GTV) tidak menyediakan URL `.m3u8` publik terbuka dan dapat ditonton secara legal melalui kartu **Vidio** atau kategori **TV Swasta (Web)** langsung di dalam jendela aplikasi.
 
 ### 2. Menambah Layanan Streaming (`config/apps.json`)
 Gunakan tombol **+ Tambah App** di kanan atas Dashboard, atau tambahkan objek baru di `config/apps.json`:
@@ -79,8 +81,10 @@ Gunakan tombol **+ Tambah App** di kanan atas Dashboard, atau tambahkan objek ba
 
 | Input | Fungsi |
 | --- | --- |
-| **Klik kartu** | Membuka Live TV Lokal atau meluncurkan Edge App Mode |
-| **`Alt + F4`** | Menutup jendela Edge App Mode (Netflix/Vidio/YouTube) & kembali ke Dashboard |
+| **Klik kartu** | Membuka Live TV Lokal atau membuka layanan streaming di dalam jendela aplikasi |
+| **`Alt + H` / `Alt + Home`** | Kembali ke Dashboard Beranda dari halaman Netflix/Vidio/RCTI+ (mode WebView2) |
+| **`F11`** | Toggle *fullscreen* jendela aplikasi (mode WebView2) |
+| **`Alt + F4`** | Menutup jendela Edge App Mode (mode `--browser`) atau menutup aplikasi |
 | **`F` / Klik ganda video** | Toggle *fullscreen* pemutar Live TV |
 | **`Q`** | Buka/tutup menu pilihan kualitas video (`Auto`, `1080p`, `720p`, `480p`, `360p`) |
 | **`Spasi`** | Play / Pause pemutar TV |
