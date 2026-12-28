@@ -498,15 +498,26 @@
     el.overlayActions.hidden = !overlayConfig.showActions;
   }
 
-  function buildStreamUrl(rawUrl, forceProxy = false) {
-    if (!state.useProxy && !forceProxy) return rawUrl;
-    return `${API_BASE}/api/proxy?url=${encodeURIComponent(rawUrl)}`;
+  function buildStreamUrl(channel, forceProxy = false) {
+    const rawUrl = channel.url;
+    const opts = channel.options || {};
+    const referer = opts["http-referrer"] || "";
+    const ua = opts["http-user-agent"] || "";
+    const needsProxy = state.useProxy || forceProxy || Boolean(referer || ua);
+    if (!needsProxy) return rawUrl;
+
+    let proxyUrl = `${API_BASE}/api/proxy?url=${encodeURIComponent(rawUrl)}`;
+    if (referer) proxyUrl += `&referer=${encodeURIComponent(referer)}`;
+    if (ua) proxyUrl += `&ua=${encodeURIComponent(ua)}`;
+    return proxyUrl;
   }
 
   function playChannel(channel, { forceProxy = false } = {}) {
     if (!channel || !channel.url) return;
 
-    const effectiveProxy = state.useProxy || forceProxy;
+    const opts = channel.options || {};
+    const effectiveProxy =
+      state.useProxy || forceProxy || Boolean(opts["http-referrer"] || opts["http-user-agent"]);
     state.activeChannelId = channel.id;
     el.playerChannelName.textContent = channel.name;
     el.playerChannelGroup.textContent = `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
@@ -523,7 +534,7 @@
     });
 
     destroyHls();
-    const targetUrl = buildStreamUrl(channel.url, effectiveProxy);
+    const targetUrl = buildStreamUrl(channel, effectiveProxy);
 
     if (window.Hls && window.Hls.isSupported()) {
       const hls = new window.Hls({
@@ -827,6 +838,21 @@
       await Promise.all([checkBackendHealth(), loadApps(), loadChannels()]);
       showToast("Konfigurasi apps.json & channels.m3u dimuat ulang.", "success");
     });
+
+    const btnExitTv = document.getElementById("btn-exit-tv");
+    if (btnExitTv) {
+      btnExitTv.addEventListener("click", async () => {
+        showToast("Menutup Smart TV Dashboard...", "info", 2000);
+        try {
+          await fetch(`${API_BASE}/api/shutdown`, { method: "POST" });
+        } catch {
+          // Ignore network error as server exits
+        }
+        window.setTimeout(() => {
+          window.close();
+        }, 250);
+      });
+    }
 
     el.btnOpenAddApp.addEventListener("click", openAddAppModal);
     el.btnCloseAddApp.addEventListener("click", closeAddAppModal);

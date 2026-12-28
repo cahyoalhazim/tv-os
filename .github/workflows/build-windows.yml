@@ -1,0 +1,96 @@
+name: Build SmartTV.exe (Windows 10)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build SmartTV.exe
+        run: python -m PyInstaller --clean --noconfirm SmartTV.spec
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $bundleDir = "dist\SmartTV-Win10-Portable"
+          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+          Copy-Item "dist\SmartTV.exe" -Destination "$bundleDir\SmartTV.exe"
+          Copy-Item "config" -Destination "$bundleDir\config" -Recurse
+          Copy-Item "dashboard" -Destination "$bundleDir\dashboard" -Recurse
+          Copy-Item "README.md" -Destination "$bundleDir\README.md"
+
+      - name: Smoke-test SmartTV.exe on Windows
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist\SmartTV-Win10-Portable\SmartTV.exe").Path
+          $proc = Start-Process -FilePath $exe -ArgumentList "--no-browser" -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/health" -TimeoutSec 2
+                if ($health.status -eq "ok") {
+                  $ready = $true
+                  break
+                }
+              } catch {}
+            }
+            if (-not $ready) {
+              throw "SmartTV.exe gagal merespons di http://127.0.0.1:8000/api/health"
+            }
+            $apps = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/apps" -TimeoutSec 5
+            $channels = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/channels" -TimeoutSec 5
+            $html = (Invoke-WebRequest -Uri "http://127.0.0.1:8000/" -UseBasicParsing -TimeoutSec 5).Content
+            Write-Host "Health OK | Apps: $($apps.total) | Channels: $($channels.count)"
+            if ($apps.total -lt 4) { throw "Apps count kurang dari 4" }
+            if ($channels.count -lt 30) { throw "Channels count kurang dari 30" }
+            if ($html -notmatch "Smart TV Dashboard") { throw "HTML Dashboard tidak valid" }
+            Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/shutdown" -TimeoutSec 5 | Out-Null
+            Start-Sleep -Seconds 1
+          } finally {
+            if (-not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+            }
+          }
+
+      - name: Compress portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\SmartTV-Win10-Portable\*" -DestinationPath "dist\SmartTV-Win10-Portable.zip" -Force
+
+      - name: Upload SmartTV-Win10-Portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartTV-Win10-Portable
+          path: dist/SmartTV-Win10-Portable.zip
+          retention-days: 90
+
+      - name: Publish GitHub Release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SmartTV-Win10-Portable.zip
+          generate_release_notes: true

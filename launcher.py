@@ -10,11 +10,16 @@ Ringan, zero-compile, tanpa build step:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import platform
 import re
 import shutil
 import subprocess
+import sys
+import threading
+import time
+import webbrowser
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urljoin, urlparse
@@ -25,12 +30,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-BASE_DIR = Path(__file__).resolve().parent
+
+def get_base_dir() -> Path:
+    """Use directory beside SmartTV.exe when bundled with PyInstaller so config/ & dashboard/ stay editable."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+BASE_DIR = get_base_dir()
 CONFIG_DIR = BASE_DIR / "config"
 DASHBOARD_DIR = BASE_DIR / "dashboard"
 APPS_CONFIG_PATH = CONFIG_DIR / "apps.json"
 CHANNELS_M3U_PATH = CONFIG_DIR / "channels.m3u"
 CHANNELS_JSON_PATH = CONFIG_DIR / "channels.json"
+_UVICORN_SERVER: Any = None
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -271,7 +285,21 @@ def load_local_channels() -> tuple[list[dict[str, Any]], list[str]]:
     return channels, sources
 
 
-def _rewrite_hls_playlist(text: str, base_url: str) -> str:
+def _build_proxy_path(target_url: str, referer: str | None = None, ua: str | None = None) -> str:
+    path = f"/api/proxy?url={quote(target_url, safe='')}"
+    if referer:
+        path += f"&referer={quote(referer, safe='')}"
+    if ua:
+        path += f"&ua={quote(ua, safe='')}"
+    return path
+
+
+def _rewrite_hls_playlist(
+    text: str,
+    base_url: str,
+    referer: str | None = None,
+    ua: str | None = None,
+) -> str:
     """Rewrite relative and absolute URLs inside an .m3u8 manifest to pass through /api/proxy."""
     rewritten_lines: list[str] = []
     for raw_line in text.splitlines():
@@ -285,7 +313,7 @@ def _rewrite_hls_playlist(text: str, base_url: str) -> str:
             if 'URI="' in raw_line:
                 def _replace_uri(match: re.Match[str]) -> str:
                     target = urljoin(base_url, match.group(1))
-                    return f'URI="/api/proxy?url={quote(target, safe="")}"'
+                    return f'URI="{_build_proxy_path(target, referer, ua)}"'
 
                 rewritten_lines.append(HLS_URI_ATTR_RE.sub(_replace_uri, raw_line))
             else:
@@ -293,7 +321,7 @@ def _rewrite_hls_playlist(text: str, base_url: str) -> str:
             continue
 
         absolute_url = urljoin(base_url, stripped)
-        rewritten_lines.append(f"/api/proxy?url={quote(absolute_url, safe='')}")
+        rewritten_lines.append(_build_proxy_path(absolute_url, referer, ua))
 
     return "\n".join(rewritten_lines) + "\n"
 
@@ -513,13 +541,19 @@ def get_channels(
 @app.get("/api/proxy")
 def proxy_stream(
     url: str = Query(..., description="URL target .m3u8 atau segmen stream untuk bypass CORS"),
+    referer: str | None = Query(default=None, description="Opsional: Header Referer dari #EXTVLCOPT"),
+    ua: str | None = Query(default=None, description="Opsional: Header User-Agent dari #EXTVLCOPT"),
 ) -> Response:
     """Lightweight CORS bypass proxy for HLS playlists (.m3u8) and stream segments."""
     target_url = _validate_http_url(url)
+    headers = {"User-Agent": (ua or "").strip() or DEFAULT_USER_AGENT}
+    if referer and referer.strip():
+        headers["Referer"] = _validate_http_url(referer)
+
     try:
         upstream = requests.get(
             target_url,
-            headers={"User-Agent": DEFAULT_USER_AGENT},
+            headers=headers,
             timeout=(8, 20),
             stream=True,
             allow_redirects=True,
@@ -553,7 +587,7 @@ def proxy_stream(
             playlist_text = upstream.text
         finally:
             upstream.close()
-        rewritten = _rewrite_hls_playlist(playlist_text, final_url)
+        rewritten = _rewrite_hls_playlist(playlist_text, final_url, referer=referer, ua=ua)
         return Response(
             content=rewritten,
             media_type="application/vnd.apple.mpegurl",
@@ -576,6 +610,20 @@ def proxy_stream(
         media_type=content_type.split(";")[0].strip() or "application/octet-stream",
         headers={"Access-Control-Allow-Origin": "*"},
     )
+
+
+@app.post("/api/shutdown")
+def shutdown_bridge() -> JSONResponse:
+    """Gracefully stop the local Smart TV bridge process (useful when running as SmartTV.exe)."""
+    def _stop_later() -> None:
+        time.sleep(0.25)
+        if _UVICORN_SERVER is not None:
+            _UVICORN_SERVER.should_exit = True
+        else:
+            os._exit(0)
+
+    threading.Thread(target=_stop_later, daemon=True).start()
+    return JSONResponse({"status": "shutting_down"}, headers=_no_cache_headers())
 
 
 @app.get("/favicon.ico")
@@ -613,9 +661,110 @@ def serve_dashboard_asset(asset_path: str) -> FileResponse:
     return FileResponse(candidate, headers=_no_cache_headers())
 
 
-if __name__ == "__main__":
+def _is_bridge_running(host: str, port: int) -> bool:
+    try:
+        resp = requests.get(f"http://{host}:{port}/api/health", timeout=0.8)
+        return resp.status_code == 200
+    except requests.RequestException:
+        return False
+
+
+def open_dashboard_ui(url: str) -> None:
+    """Open the Smart TV Dashboard via Madify (if present) or Microsoft Edge App Mode Fullscreen."""
+    popen_kwargs: dict[str, Any] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "stdin": subprocess.DEVNULL,
+    }
+    if platform.system() == "Windows":
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    # 1. Check Madify override or local madify.exe
+    madify_candidates = [
+        os.environ.get("MADIFY_EXE", "").strip(),
+        str(BASE_DIR / "madify.exe"),
+    ]
+    for candidate in madify_candidates:
+        if candidate and Path(candidate).is_file():
+            subprocess.Popen([candidate, url], **popen_kwargs)
+            return
+
+    # 2. Launch Microsoft Edge App Mode Fullscreen
+    custom_edge = ""
+    try:
+        custom_edge = load_apps_config().get("settings", {}).get("edge_path", "")
+    except Exception:
+        pass
+
+    edge_path = find_edge_executable(custom_edge)
+    if edge_path:
+        subprocess.Popen([edge_path, f"--app={url}", "--start-fullscreen"], **popen_kwargs)
+        return
+
+    # 3. Fallback to default browser
+    webbrowser.open(url)
+
+
+def _open_when_ready(host: str, port: int, ui_url: str) -> None:
+    for _ in range(40):
+        if _is_bridge_running(host, port):
+            open_dashboard_ui(ui_url)
+            return
+        time.sleep(0.15)
+    open_dashboard_ui(ui_url)
+
+
+def main() -> None:
+    global _UVICORN_SERVER
     import uvicorn
 
     port = int(os.environ.get("TV_PORT", "8000"))
     host = os.environ.get("TV_HOST", "127.0.0.1")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    ui_url = f"http://localhost:{port}"
+
+    auto_open = (
+        "--no-browser" not in sys.argv
+        and (getattr(sys, "frozen", False) or "--open" in sys.argv)
+    )
+
+    # Single-instance guard: if already running, just reopen Dashboard UI and exit cleanly
+    if _is_bridge_running(host, port):
+        if auto_open:
+            open_dashboard_ui(ui_url)
+        return
+
+    if auto_open:
+        threading.Thread(
+            target=_open_when_ready,
+            args=(host, port, ui_url),
+            daemon=True,
+        ).start()
+
+    # PyInstaller --noconsole sets sys.stdout/sys.stderr to None, which crashes uvicorn's default log_config
+    has_console = sys.stdout is not None and sys.stderr is not None
+    if not has_console:
+        logging.basicConfig(
+            filename=str(BASE_DIR / "smarttv.log"),
+            level=logging.WARNING,
+            format="%(asctime)s [%(levelname)s] %(message)s",
+        )
+
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_level="warning" if not has_console else "info",
+        log_config=None if not has_console else uvicorn.config.LOGGING_CONFIG,
+    )
+    server = uvicorn.Server(config)
+    _UVICORN_SERVER = server
+    server.run()
+
+
+if __name__ == "__main__":
+    main()

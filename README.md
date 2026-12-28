@@ -5,22 +5,25 @@ Dashboard Smart TV ringan, **zero-compile** (edit langsung HTML/CSS/JS/JSON/M3U)
 ## Fitur Utama
 
 - **Home Dashboard Dark Mode Minimalis** — Grid kartu besar (**Live TV Lokal**, **Netflix**, **YouTube TV**, **Vidio**) lengkap dengan jam digital dan status koneksi backend.
-- **Pemutar Live TV Lokal Terintegrasi (`hls.js`)** — Memutar stream `.m3u8` langsung di dalam antarmuka, lengkap dengan panel daftar channel, filter kategori, pencarian instan, indikator status (`LIVE` / `Buffering` / `Offline`), dan opsi **Proxy CORS** satu klik.
+- **Pemutar Live TV Lokal Terintegrasi (`hls.js`)** — Memutar stream `.m3u8` langsung di dalam antarmuka, dilengkapi **51 channel gratis & aman untuk keluarga** (Indonesia Nasional, TVRI Daerah, Anak & Keluarga, Dokumenter & Sains, Berita Internasional, Olahraga, Religi & Edukasi), pencarian instan, indikator status (`LIVE` / `Buffering` / `Offline`), dan **Proxy CORS + Referer otomatis**.
 - **Microsoft Edge App Mode Launcher** — Membuka Netflix, Vidio, YouTube TV, atau layanan streaming lain via `msedge.exe --app=<URL> --start-fullscreen` agar **PlayReady DRM** berjalan native tanpa layar hitam.
-- **Manajemen Dinamis Tanpa Compile** — Edit `config/channels.m3u` (atau `config/channels.json`) dan `config/apps.json`, lalu klik **Muat Ulang** atau refresh browser.
+- **Tersedia Mode `.exe` Portable (`SmartTV.exe`)** — Tidak perlu instal Python di Windows 10 target, namun folder `config/` dan `dashboard/` tetap berada di luar `.exe` agar bisa diedit kapan saja tanpa compile ulang.
 - **Quick Add App** — Tambah shortcut layanan baru (Disney+ Hotstar, Prime Video, Apple TV+, Vision+, dll.) langsung dari tombol **+ Tambah App** atau edit manual `config/apps.json`.
-- **One-Click Startup (`start.bat`)** — Menyalakan server lokal FastAPI (`http://localhost:8000`) dan otomatis membuka Dashboard dalam mode layar penuh (mendukung **Madify** atau **Microsoft Edge App Mode**).
 
 ## Struktur Proyek
 
 ```text
 tv-os/
-├── start.bat                 # Jalankan backend & buka Dashboard fullscreen (Windows 10)
+├── SmartTV.spec              # Konfigurasi PyInstaller untuk build SmartTV.exe
+├── build_windows.bat         # Build SmartTV.exe + paket ZIP portable di Windows 10
+├── start.bat                 # Jalankan langsung dengan Python tanpa build .exe
 ├── launcher.py               # FastAPI server (API launcher, parser M3U & proxy CORS)
 ├── requirements.txt          # fastapi, uvicorn, requests
+├── assets/
+│   └── smarttv.ico           # Ikon aplikasi Windows (.exe)
 ├── config/
 │   ├── apps.json             # Daftar kartu aplikasi (Live TV, Netflix, YouTube TV, Vidio)
-│   └── channels.m3u          # Daftar kanal TV lokal (.m3u8), bisa diedit kapan saja
+│   └── channels.m3u          # 51 kanal TV Indonesia & Internasional gratis & aman keluarga
 └── dashboard/                # UI Web zero-compile (bisa dimuat oleh Madify / Edge)
     ├── index.html
     ├── style.css
@@ -29,16 +32,17 @@ tv-os/
 
 ## Cara Menjalankan di Windows 10
 
-### Prasyarat
-- **Windows 10 (64-bit)** dengan **Microsoft Edge** bawaan.
-- **Python 3.10+** (centang *"Add Python to PATH"* saat instalasi).
+### Opsi A — Paket Portable `SmartTV.exe` (Tanpa Instal Python)
+1. Unduh **`SmartTV-Win10-Portable.zip`** dari tab **GitHub Actions / Releases** (atau build sendiri di Windows dengan klik ganda **`build_windows.bat`**).
+2. Ekstrak folder ZIP tersebut ke mana saja di Windows 10.
+3. Klik ganda **`SmartTV.exe`** — backend lokal menyala otomatis tanpa jendela terminal, dan Dashboard langsung terbuka *fullscreen* di Microsoft Edge App Mode (atau **Madify** jika `madify.exe` diletakkan di sebelah `SmartTV.exe`).
+4. Klik tombol **Keluar** di pojok kanan atas Dashboard untuk menutup jendela sekaligus mematikan server lokal.
 
-### Jalankan Sekali Klik
-1. Klik ganda **`start.bat`**.
-2. Pada run pertama, script otomatis memasang dependensi (`fastapi`, `uvicorn`, `requests`).
-3. Server lokal menyala di `http://localhost:8000` dan Dashboard langsung terbuka dalam mode *fullscreen*.
+> **Catatan Windows SmartScreen:** Karena `SmartTV.exe` belum menggunakan sertifikat *code-signing* berbayar, Windows SmartScreen mungkin muncul saat pertama kali dijalankan — klik **More info → Run anyway**.
 
-> **Catatan Integrasi Madify:** Jika Anda ingin memuat Dashboard melalui **Madify**, letakkan `madify.exe` di folder proyek (atau set environment variable `MADIFY_EXE`), atau arahkan URL aplikasi Madify ke `http://localhost:8000`.
+### Opsi B — Jalankan Langsung via Python (`start.bat`)
+1. Pastikan **Python 3.10+** terpasang (*Add Python to PATH*).
+2. Klik ganda **`start.bat`** — dependensi terpasang otomatis pada run pertama dan Dashboard langsung terbuka *fullscreen*.
 
 ## Cara Mengedit Channel & Aplikasi (Tanpa Compile)
 
@@ -46,11 +50,13 @@ tv-os/
 Buka `config/channels.m3u` dengan Notepad atau VS Code, tambahkan pasangan `#EXTINF` dan URL `.m3u8`:
 
 ```m3u
-#EXTINF:-1 tvg-id="ChannelBaru" tvg-logo="https://contoh.com/logo.png" group-title="Nasional",Nama Channel
+#EXTINF:-1 tvg-id="ChannelBaru" tvg-logo="https://contoh.com/logo.png" group-title="Indonesia Nasional",Nama Channel
 https://contoh-stream-legal.com/live/index.m3u8
 ```
 
-Simpan file, lalu klik tombol **Muat Ulang** di Dashboard atau refresh browser (`F5`). Anda juga dapat meletakkan file `config/channels.json` dengan format array objek `{ "name", "group", "logo", "url" }` jika lebih suka JSON.
+Simpan file, lalu klik tombol **Muat Ulang** di Dashboard atau refresh browser (`F5`). File `config/channels.json` juga didukung otomatis jika tersedia.
+
+> **Catatan Saluran Swasta Indonesia:** Beberapa saluran swasta (RCTI, SCTV, Indosiar, MNCTV, GTV) tidak menyediakan URL `.m3u8` publik terbuka dan dapat ditonton secara legal melalui kartu **Vidio** atau shortcut **RCTI+** di Dashboard (Edge App Mode DRM native).
 
 ### 2. Menambah Layanan Streaming (`config/apps.json`)
 Gunakan tombol **+ Tambah App** di kanan atas Dashboard, atau tambahkan objek baru di `config/apps.json`:
