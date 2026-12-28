@@ -690,31 +690,115 @@ def _parse_xmltv_now_next(raw_bytes: bytes) -> dict[str, dict[str, Any]]:
     return merged
 
 
+_REMOTE_M3U_CACHE: dict[str, Any] = {}
+_REMOTE_M3U_CACHE_TTL_SEC = 300  # 5 minutes
+
+
+def _fetch_remote_m3u(remote_url: str, force_refresh: bool = False) -> tuple[list[dict[str, Any]], str]:
+    now_ts = time.time()
+    cached = _REMOTE_M3U_CACHE.get(remote_url)
+    if cached and not force_refresh and (now_ts - cached["ts"]) < _REMOTE_M3U_CACHE_TTL_SEC:
+        return cached["channels"], cached["epg_url"]
+
+    try:
+        resp = requests.get(
+            remote_url,
+            headers={"User-Agent": DEFAULT_USER_AGENT},
+            timeout=20,
+        )
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Gagal mengambil playlist remote: {exc}",
+        ) from exc
+
+    channels = parse_m3u(resp.text)
+    epg_url = extract_epg_url_from_m3u(resp.text)
+    _REMOTE_M3U_CACHE[remote_url] = {
+        "ts": now_ts,
+        "channels": channels,
+        "epg_url": epg_url,
+    }
+    return channels, epg_url
+
+
+def _merge_channels(
+    base_channels: list[dict[str, Any]],
+    extra_channels: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Combine local curated channels with remote HLS channels, deduplicating by URL and skipping DASH .mpd."""
+    merged: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    used_ids: set[str] = set()
+
+    for ch in base_channels:
+        norm_url = str(ch.get("url") or "").strip().lower()
+        if not norm_url or norm_url in seen_urls:
+            continue
+        seen_urls.add(norm_url)
+        entry = dict(ch)
+        cid = str(entry.get("id") or f"ch-{len(merged) + 1}")
+        used_ids.add(cid.lower())
+        merged.append(entry)
+
+    for ch in extra_channels:
+        raw_url = str(ch.get("url") or "").strip()
+        norm_url = raw_url.lower()
+        if not norm_url or norm_url in seen_urls:
+            continue
+        # Skip DASH manifests which hls.js cannot play natively
+        if ".mpd" in urlparse(norm_url).path:
+            continue
+        seen_urls.add(norm_url)
+
+        entry = dict(ch)
+        idx = len(merged) + 1
+        cid = str(entry.get("id") or f"ext-{idx}")
+        if cid.lower() in used_ids:
+            cid = f"{cid}-ext-{idx}"
+        entry["id"] = cid
+        used_ids.add(cid.lower())
+        merged.append(entry)
+
+    for i, ch in enumerate(merged, start=1):
+        ch["number"] = i
+
+    return merged
+
+
 @app.get("/api/channels")
 def get_channels(
     url: str | None = Query(
         default=None,
         description="Opsional: URL playlist .m3u eksternal untuk dibaca melalui backend (bebas CORS)",
     ),
+    combine: bool = Query(
+        default=False,
+        description="Jika true dan url diisi, gabungkan playlist lokal dengan playlist eksternal",
+    ),
+    refresh: bool = Query(
+        default=False,
+        description="Paksa muat ulang cache playlist eksternal",
+    ),
 ) -> JSONResponse:
     epg_url = ""
     if url:
         remote_url = _validate_http_url(url)
-        try:
-            resp = requests.get(
-                remote_url,
-                headers={"User-Agent": DEFAULT_USER_AGENT},
-                timeout=15,
-            )
-            resp.raise_for_status()
-        except requests.RequestException as exc:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Gagal mengambil playlist remote: {exc}",
-            ) from exc
-        channels = parse_m3u(resp.text)
-        epg_url = extract_epg_url_from_m3u(resp.text)
-        sources = [remote_url]
+        remote_channels, remote_epg_url = _fetch_remote_m3u(remote_url, force_refresh=refresh)
+
+        if combine:
+            local_channels, local_sources = load_local_channels()
+            channels = _merge_channels(local_channels, remote_channels)
+            sources = [*local_sources, remote_url]
+            epg_url = remote_epg_url
+            if not epg_url and CHANNELS_M3U_PATH.exists():
+                m3u_head = CHANNELS_M3U_PATH.read_text(encoding="utf-8", errors="replace")[:2048]
+                epg_url = extract_epg_url_from_m3u(m3u_head)
+        else:
+            channels = _merge_channels([], remote_channels)
+            epg_url = remote_epg_url
+            sources = [remote_url]
     else:
         channels, sources = load_local_channels()
         if CHANNELS_M3U_PATH.exists():
@@ -736,6 +820,7 @@ def get_channels(
             "count": len(channels),
             "sources": sources,
             "epg_url": epg_url,
+            "combined": bool(url and combine),
             "local_epg_available": EPG_XML_PATH.is_file(),
         },
         headers=_no_cache_headers(),

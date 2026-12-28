@@ -1214,6 +1214,39 @@ kbd {
   gap: 8px;
 }
 
+.source-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.source-checkbox-row input[type="checkbox"] {
+  accent-color: #f4f6fa;
+  cursor: pointer;
+}
+
+.channel-load-more {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.channel-load-more:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
 .source-btn {
   flex: 1;
   height: 32px;

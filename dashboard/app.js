@@ -19,6 +19,8 @@
   const QUALITY_STORAGE_KEY = "smarttv_preferred_quality";
   const PLAYLIST_URL_KEY = "smarttv_playlist_url";
   const EPG_URL_KEY = "smarttv_epg_url";
+  const COMBINE_PLAYLIST_KEY = "smarttv_combine_playlists";
+  const CHANNEL_RENDER_CHUNK = 200;
 
   function loadStorage(key, fallback = "") {
     try {
@@ -56,6 +58,7 @@
     groups: [],
     selectedGroup: "Semua",
     searchQuery: "",
+    visibleChannelLimit: CHANNEL_RENDER_CHUNK,
     activeChannelId: null,
     channelStatuses: {}, // channelId -> 'live' | 'loading' | 'error'
     useProxy: false,
@@ -65,6 +68,7 @@
     currentPlayingHeight: null,
     preferredQuality: loadPreferredQuality(), // "auto" or height string e.g. "720", "480", "1080"
     playlistUrl: loadStorage(PLAYLIST_URL_KEY, ""),
+    combinePlaylists: loadStorage(COMBINE_PLAYLIST_KEY, "true") !== "false",
     epgUrl: loadStorage(EPG_URL_KEY, ""),
     detectedEpgUrl: "",
     localEpgAvailable: false,
@@ -138,6 +142,7 @@
     sourcePanel: document.getElementById("source-panel"),
     inputPlaylistUrl: document.getElementById("input-playlist-url"),
     inputEpgUrl: document.getElementById("input-epg-url"),
+    chkCombinePlaylist: document.getElementById("chk-combine-playlist"),
     btnApplySources: document.getElementById("btn-apply-sources"),
     btnResetSources: document.getElementById("btn-reset-sources"),
     sourceEpgStatus: document.getElementById("source-epg-status"),
@@ -396,9 +401,14 @@
 
   async function loadChannels({ showFeedback = false, forceEpgRefresh = false } = {}) {
     try {
-      const endpoint = state.playlistUrl
-        ? `${API_BASE}/api/channels?url=${encodeURIComponent(state.playlistUrl)}`
-        : `${API_BASE}/api/channels`;
+      const params = new URLSearchParams();
+      if (state.playlistUrl) {
+        params.set("url", state.playlistUrl);
+        if (state.combinePlaylists) params.set("combine", "true");
+        if (forceEpgRefresh) params.set("refresh", "true");
+      }
+      const qs = params.toString();
+      const endpoint = `${API_BASE}/api/channels${qs ? `?${qs}` : ""}`;
       const resp = await fetch(endpoint, { cache: "no-store" });
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => ({}));
@@ -409,6 +419,7 @@
       state.groups = Array.isArray(data.groups) ? data.groups : [];
       state.detectedEpgUrl = data.epg_url || "";
       state.localEpgAvailable = Boolean(data.local_epg_available);
+      state.visibleChannelLimit = CHANNEL_RENDER_CHUNK;
 
       if (state.selectedGroup !== "Semua" && !state.groups.includes(state.selectedGroup)) {
         state.selectedGroup = "Semua";
@@ -420,9 +431,10 @@
       let sourceText = "config/channels.m3u";
       if (state.playlistUrl) {
         try {
-          sourceText = new URL(state.playlistUrl).host;
+          const host = new URL(state.playlistUrl).host;
+          sourceText = data.combined ? `Lokal + ${host}` : host;
         } catch {
-          sourceText = "URL eksternal";
+          sourceText = data.combined ? "Lokal + eksternal" : "URL eksternal";
         }
       } else if (data.sources && data.sources.length) {
         sourceText = data.sources.join(", ");
@@ -1155,6 +1167,7 @@
       btn.textContent = cat;
       btn.addEventListener("click", () => {
         state.selectedGroup = cat;
+        state.visibleChannelLimit = CHANNEL_RENDER_CHUNK;
         renderCategoryTabs();
         renderChannelList();
       });
@@ -1175,7 +1188,11 @@
       return;
     }
 
-    for (const ch of filtered) {
+    const limit = state.visibleChannelLimit || CHANNEL_RENDER_CHUNK;
+    const slice = filtered.slice(0, limit);
+    const fragment = document.createDocumentFragment();
+
+    for (const ch of slice) {
       const btn = document.createElement("button");
       btn.type = "button";
       const isActive = ch.id === state.activeChannelId;
@@ -1214,8 +1231,23 @@
       }
 
       btn.addEventListener("click", () => playChannel(ch));
-      el.channelList.appendChild(btn);
+      fragment.appendChild(btn);
     }
+
+    if (filtered.length > slice.length) {
+      const remaining = filtered.length - slice.length;
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "channel-load-more";
+      moreBtn.textContent = `Tampilkan lebih banyak (${remaining} tersisa)`;
+      moreBtn.addEventListener("click", () => {
+        state.visibleChannelLimit = limit + CHANNEL_RENDER_CHUNK;
+        renderChannelList();
+      });
+      fragment.appendChild(moreBtn);
+    }
+
+    el.channelList.appendChild(fragment);
   }
 
   /* --------------------------------------------------------------------------
@@ -1410,6 +1442,7 @@
         if (willOpen) {
           el.inputPlaylistUrl.value = state.playlistUrl || "";
           el.inputEpgUrl.value = state.epgUrl || "";
+          if (el.chkCombinePlaylist) el.chkCombinePlaylist.checked = state.combinePlaylists;
           el.inputPlaylistUrl.focus();
         }
       });
@@ -1419,6 +1452,7 @@
       el.btnApplySources.addEventListener("click", async () => {
         const nextPlaylist = el.inputPlaylistUrl.value.trim();
         const nextEpg = el.inputEpgUrl.value.trim();
+        const nextCombine = el.chkCombinePlaylist ? el.chkCombinePlaylist.checked : true;
 
         if (nextPlaylist && !/^https?:\/\//i.test(nextPlaylist)) {
           showToast("URL playlist harus diawali http:// atau https://", "error");
@@ -1431,8 +1465,10 @@
 
         state.playlistUrl = nextPlaylist;
         state.epgUrl = nextEpg;
+        state.combinePlaylists = nextCombine;
         saveStorage(PLAYLIST_URL_KEY, nextPlaylist);
         saveStorage(EPG_URL_KEY, nextEpg);
+        saveStorage(COMBINE_PLAYLIST_KEY, nextCombine ? "true" : "false");
 
         await loadChannels({ showFeedback: true, forceEpgRefresh: true });
       });
@@ -1442,10 +1478,13 @@
       el.btnResetSources.addEventListener("click", async () => {
         state.playlistUrl = "";
         state.epgUrl = "";
+        state.combinePlaylists = true;
         saveStorage(PLAYLIST_URL_KEY, "");
         saveStorage(EPG_URL_KEY, "");
+        saveStorage(COMBINE_PLAYLIST_KEY, "true");
         if (el.inputPlaylistUrl) el.inputPlaylistUrl.value = "";
         if (el.inputEpgUrl) el.inputEpgUrl.value = "";
+        if (el.chkCombinePlaylist) el.chkCombinePlaylist.checked = true;
         await loadChannels({ showFeedback: true, forceEpgRefresh: true });
       });
     }
@@ -1453,6 +1492,7 @@
     // Search
     el.searchInput.addEventListener("input", () => {
       state.searchQuery = el.searchInput.value;
+      state.visibleChannelLimit = CHANNEL_RENDER_CHUNK;
       el.btnClearSearch.hidden = !state.searchQuery;
       renderChannelList();
     });
