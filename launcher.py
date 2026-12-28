@@ -97,9 +97,22 @@ class AppCreatePayload(BaseModel):
     badge: str = Field(default="App Mode", max_length=32)
 
 
+class LaunchWindowContext(BaseModel):
+    x: int | None = None
+    y: int | None = None
+    width: int | None = None
+    height: int | None = None
+    fullscreen: bool = False
+
+
 class LaunchUrlPayload(BaseModel):
     url: str = Field(..., min_length=8, max_length=1000)
     name: str = Field(default="Web Resmi", max_length=100)
+    x: int | None = None
+    y: int | None = None
+    width: int | None = None
+    height: int | None = None
+    fullscreen: bool = False
 
 
 def _no_cache_headers() -> dict[str, str]:
@@ -435,9 +448,70 @@ def delete_app_shortcut(app_id: str) -> JSONResponse:
     )
 
 
+def _build_edge_app_cmd(
+    edge_path: str,
+    url: str,
+    global_args: list[Any],
+    extra_args: list[Any] | None = None,
+    monitor: LaunchWindowContext | None = None,
+) -> list[str]:
+    """Build Edge App Mode command pinned to the same monitor/bounds as the Dashboard window."""
+    cmd = [edge_path, "--new-window", f"--app={url}"]
+
+    # Share the dedicated Smart TV Edge profile on Windows so background desktop Edge
+    # (Startup Boost) cannot hijack the window back to Monitor 1.
+    if platform.system() == "Windows":
+        profile_flag = f"--user-data-dir={_get_dashboard_edge_profile_dir()}"
+        cmd.append(profile_flag)
+
+    if monitor and monitor.x is not None and monitor.y is not None:
+        cmd.append(f"--window-position={int(monitor.x)},{int(monitor.y)}")
+    if monitor and monitor.width and monitor.height:
+        cmd.append(f"--window-size={max(320, int(monitor.width))},{max(240, int(monitor.height))}")
+
+    has_fullscreen_flag = False
+    for flag in [*global_args, *(extra_args or [])]:
+        flag_str = str(flag).strip()
+        if not flag_str:
+            continue
+        if flag_str == "--start-fullscreen":
+            has_fullscreen_flag = True
+        if flag_str not in cmd:
+            cmd.append(flag_str)
+
+    if monitor and monitor.fullscreen and not has_fullscreen_flag:
+        cmd = [arg for arg in cmd if arg != "--start-maximized"]
+        cmd.append("--start-fullscreen")
+
+    return cmd
+
+
+def _spawn_edge_app_window(
+    edge_path: str,
+    url: str,
+    global_args: list[Any],
+    extra_args: list[Any] | None = None,
+    monitor: LaunchWindowContext | None = None,
+) -> list[str]:
+    cmd = _build_edge_app_cmd(edge_path, url, global_args, extra_args, monitor)
+    popen_kwargs: dict[str, Any] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "stdin": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    if platform.system() == "Windows":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    subprocess.Popen(cmd, **popen_kwargs)
+    return cmd
+
+
 @app.post("/launch/{app_id}")
-def launch_app(app_id: str) -> JSONResponse:
-    """Launch a configured streaming app via Microsoft Edge App Mode (--app --start-fullscreen)."""
+def launch_app(app_id: str, monitor: LaunchWindowContext | None = None) -> JSONResponse:
+    """Launch a configured streaming app via Microsoft Edge App Mode on the same monitor."""
     config = load_apps_config()
     target = next((item for item in config["apps"] if item.get("id") == app_id), None)
 
@@ -469,33 +543,16 @@ def launch_app(app_id: str) -> JSONResponse:
             ),
         )
 
-    global_args = config["settings"].get("edge_args", ["--start-fullscreen"])
+    global_args = config["settings"].get("edge_args", ["--start-maximized"])
     if not isinstance(global_args, list):
-        global_args = ["--start-fullscreen"]
+        global_args = ["--start-maximized"]
 
     app_extra_args = target.get("extra_args", [])
     if not isinstance(app_extra_args, list):
         app_extra_args = []
 
-    cmd = [edge_path, f"--app={url}"]
-    for flag in [*global_args, *app_extra_args]:
-        flag_str = str(flag).strip()
-        if flag_str and flag_str not in cmd:
-            cmd.append(flag_str)
-
-    popen_kwargs: dict[str, Any] = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-        "stdin": subprocess.DEVNULL,
-        "close_fds": True,
-    }
-    if platform.system() == "Windows":
-        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        popen_kwargs["start_new_session"] = True
-
     try:
-        subprocess.Popen(cmd, **popen_kwargs)
+        _spawn_edge_app_window(edge_path, url, global_args, app_extra_args, monitor)
     except OSError as exc:
         raise HTTPException(
             status_code=500,
@@ -561,7 +618,7 @@ def get_channels(
 
 @app.post("/launch-url")
 def launch_direct_url(payload: LaunchUrlPayload) -> JSONResponse:
-    """Launch an official web live player URL directly in Microsoft Edge App Mode."""
+    """Launch an official web live player URL directly in Microsoft Edge App Mode on the same monitor."""
     config = load_apps_config()
     url = _validate_http_url(payload.url)
     edge_path = find_edge_executable(config["settings"].get("edge_path", ""))
@@ -579,25 +636,16 @@ def launch_direct_url(payload: LaunchUrlPayload) -> JSONResponse:
     if not isinstance(global_args, list):
         global_args = ["--start-maximized"]
 
-    cmd = [edge_path, f"--app={url}"]
-    for flag in global_args:
-        flag_str = str(flag).strip()
-        if flag_str and flag_str not in cmd:
-            cmd.append(flag_str)
-
-    popen_kwargs: dict[str, Any] = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-        "stdin": subprocess.DEVNULL,
-        "close_fds": True,
-    }
-    if platform.system() == "Windows":
-        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        popen_kwargs["start_new_session"] = True
+    monitor = LaunchWindowContext(
+        x=payload.x,
+        y=payload.y,
+        width=payload.width,
+        height=payload.height,
+        fullscreen=payload.fullscreen,
+    )
 
     try:
-        subprocess.Popen(cmd, **popen_kwargs)
+        _spawn_edge_app_window(edge_path, url, global_args, None, monitor)
     except OSError as exc:
         raise HTTPException(
             status_code=500,

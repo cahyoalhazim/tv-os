@@ -418,6 +418,25 @@
     }
   }
 
+  function getCurrentMonitorBounds() {
+    const scr = window.screen || {};
+    const x = Number.isFinite(scr.availLeft)
+      ? Math.round(scr.availLeft)
+      : Math.round(window.screenX || 0);
+    const y = Number.isFinite(scr.availTop)
+      ? Math.round(scr.availTop)
+      : Math.round(window.screenY || 0);
+    const width = Math.round(scr.availWidth || window.outerWidth || 1280);
+    const height = Math.round(scr.availHeight || window.outerHeight || 720);
+    return {
+      x,
+      y,
+      width: Math.max(320, width),
+      height: Math.max(240, height),
+      fullscreen: Boolean(document.fullscreenElement),
+    };
+  }
+
   async function handleAppClick(app, cardEl) {
     if (app.type === "iptv") {
       openIptvModal();
@@ -426,8 +445,11 @@
 
     cardEl.classList.add("launching");
     try {
+      const bounds = getCurrentMonitorBounds();
       const resp = await fetch(`${API_BASE}/launch/${encodeURIComponent(app.id)}`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bounds),
       });
       const data = await resp.json().catch(() => ({}));
 
@@ -436,7 +458,7 @@
       }
 
       showToast(
-        `Membuka ${app.name} di Microsoft Edge Fullscreen — tekan Alt + F4 untuk kembali.`,
+        `Membuka ${app.name} di layar ini — tekan Alt + F4 untuk kembali ke Dashboard.`,
         "success",
         4600
       );
@@ -770,17 +792,18 @@
     if (!channel || !webUrl) return;
 
     try {
+      const bounds = getCurrentMonitorBounds();
       const resp = await fetch(`${API_BASE}/launch-url`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: webUrl, name: channel.name }),
+        body: JSON.stringify({ url: webUrl, name: channel.name, ...bounds }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         throw new Error(data.detail || `Gagal membuka web resmi ${channel.name}.`);
       }
       showToast(
-        `Membuka siaran resmi ${channel.name} di Edge App Mode — tekan Alt + F4 untuk kembali.`,
+        `Membuka siaran resmi ${channel.name} di layar ini — tekan Alt + F4 untuk kembali.`,
         "success",
         4600
       );
