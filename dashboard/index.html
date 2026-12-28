@@ -143,6 +143,12 @@
 
           <div class="hud-right">
             <span class="quality-badge" id="player-quality-badge" hidden>AUTO</span>
+            <button type="button" class="hud-icon-btn" id="btn-hud-web-fallback" title="Buka halaman live resmi di Microsoft Edge App Mode" hidden>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M11 4h5v5M16 4l-7 7M8.5 5.5H5.5a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 5.5 16H13a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Web Resmi</span>
+            </button>
             <button type="button" class="hud-icon-btn" id="btn-toggle-sidebar" title="Sembunyikan / Tampilkan daftar channel">
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="currentColor" stroke-width="1.6"/>
@@ -167,7 +173,8 @@
             <h3 id="player-overlay-title">Pilih Channel di Panel Samping</h3>
             <p id="player-overlay-desc">Klik salah satu kanal di sebelah kanan untuk mulai memutar siaran Live TV (.m3u8).</p>
             <div class="overlay-actions" id="player-overlay-actions" hidden>
-              <button type="button" class="overlay-btn primary" id="btn-retry-stream">Muat Ulang Stream</button>
+              <button type="button" class="overlay-btn primary" id="btn-open-web-fallback" hidden>Buka Web Resmi</button>
+              <button type="button" class="overlay-btn" id="btn-retry-stream">Muat Ulang Stream</button>
               <button type="button" class="overlay-btn" id="btn-try-proxy">Coba Lewat Proxy CORS</button>
             </div>
           </div>

@@ -97,6 +97,11 @@ class AppCreatePayload(BaseModel):
     badge: str = Field(default="App Mode", max_length=32)
 
 
+class LaunchUrlPayload(BaseModel):
+    url: str = Field(..., min_length=8, max_length=1000)
+    name: str = Field(default="Web Resmi", max_length=100)
+
+
 def _no_cache_headers() -> dict[str, str]:
     return {
         "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
@@ -554,6 +559,62 @@ def get_channels(
     )
 
 
+@app.post("/launch-url")
+def launch_direct_url(payload: LaunchUrlPayload) -> JSONResponse:
+    """Launch an official web live player URL directly in Microsoft Edge App Mode."""
+    config = load_apps_config()
+    url = _validate_http_url(payload.url)
+    edge_path = find_edge_executable(config["settings"].get("edge_path", ""))
+
+    if not edge_path:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Microsoft Edge (msedge.exe) tidak ditemukan di sistem ini. "
+                "Pastikan berjalan di Windows 10 dengan Microsoft Edge terpasang."
+            ),
+        )
+
+    global_args = config["settings"].get("edge_args", ["--start-maximized"])
+    if not isinstance(global_args, list):
+        global_args = ["--start-maximized"]
+
+    cmd = [edge_path, f"--app={url}"]
+    for flag in global_args:
+        flag_str = str(flag).strip()
+        if flag_str and flag_str not in cmd:
+            cmd.append(flag_str)
+
+    popen_kwargs: dict[str, Any] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "stdin": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    if platform.system() == "Windows":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    try:
+        subprocess.Popen(cmd, **popen_kwargs)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal menjalankan Microsoft Edge: {exc}",
+        ) from exc
+
+    return JSONResponse(
+        {
+            "status": "launched",
+            "name": payload.name,
+            "url": url,
+            "hint": "Tekan Alt + F4 untuk menutup jendela dan kembali ke Dashboard.",
+        },
+        headers=_no_cache_headers(),
+    )
+
+
 @app.get("/api/proxy")
 def proxy_stream(
     url: str = Query(..., description="URL target .m3u8 atau segmen stream untuk bypass CORS"),
@@ -564,7 +625,10 @@ def proxy_stream(
     target_url = _validate_http_url(url)
     headers = {"User-Agent": (ua or "").strip() or DEFAULT_USER_AGENT}
     if referer and referer.strip():
-        headers["Referer"] = _validate_http_url(referer)
+        clean_ref = _validate_http_url(referer)
+        headers["Referer"] = clean_ref
+        parsed_ref = urlparse(clean_ref)
+        headers["Origin"] = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
 
     try:
         upstream = requests.get(

@@ -79,6 +79,7 @@
     playerChannelGroup: document.getElementById("player-channel-group"),
     playerStreamStatus: document.getElementById("player-stream-status"),
     playerQualityBadge: document.getElementById("player-quality-badge"),
+    btnHudWebFallback: document.getElementById("btn-hud-web-fallback"),
     btnToggleSidebar: document.getElementById("btn-toggle-sidebar"),
 
     // Overlay state
@@ -88,6 +89,7 @@
     overlayTitle: document.getElementById("player-overlay-title"),
     overlayDesc: document.getElementById("player-overlay-desc"),
     overlayActions: document.getElementById("player-overlay-actions"),
+    btnOpenWebFallback: document.getElementById("btn-open-web-fallback"),
     btnRetryStream: document.getElementById("btn-retry-stream"),
     btnTryProxy: document.getElementById("btn-try-proxy"),
 
@@ -751,6 +753,42 @@
     }
   }
 
+  function getChannelWebUrl(channel) {
+    return (channel && channel.options && channel.options["web-url"]) || "";
+  }
+
+  function updateWebFallbackButtons(channel) {
+    const webUrl = getChannelWebUrl(channel);
+    const hasWeb = Boolean(webUrl);
+    if (el.btnHudWebFallback) el.btnHudWebFallback.hidden = !hasWeb;
+    if (el.btnOpenWebFallback) el.btnOpenWebFallback.hidden = !hasWeb;
+  }
+
+  async function openActiveChannelWebFallback() {
+    const channel = getActiveChannel();
+    const webUrl = getChannelWebUrl(channel);
+    if (!channel || !webUrl) return;
+
+    try {
+      const resp = await fetch(`${API_BASE}/launch-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: webUrl, name: channel.name }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `Gagal membuka web resmi ${channel.name}.`);
+      }
+      showToast(
+        `Membuka siaran resmi ${channel.name} di Edge App Mode — tekan Alt + F4 untuk kembali.`,
+        "success",
+        4600
+      );
+    } catch (err) {
+      showToast(err.message, "error", 4800);
+    }
+  }
+
   function playChannel(channel, { forceProxy = false } = {}) {
     if (!channel || !channel.url) return;
 
@@ -761,6 +799,7 @@
     el.playerChannelName.textContent = channel.name;
     el.playerChannelGroup.textContent = `${channel.group || "Live TV"} · Channel #${String(channel.number).padStart(2, "0")}${effectiveProxy ? " · Proxy CORS" : ""}`;
     resetQualityState();
+    updateWebFallbackButtons(channel);
 
     renderChannelList();
     setStreamState("loading", "Memuat...", {
@@ -1186,6 +1225,13 @@
         resetHudIdleTimer();
       }
     });
+
+    if (el.btnHudWebFallback) {
+      el.btnHudWebFallback.addEventListener("click", openActiveChannelWebFallback);
+    }
+    if (el.btnOpenWebFallback) {
+      el.btnOpenWebFallback.addEventListener("click", openActiveChannelWebFallback);
+    }
 
     el.btnReloadStream.addEventListener("click", () => {
       const active = getActiveChannel();

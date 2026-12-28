@@ -1,7 +1,11 @@
 #EXTM3U
 # ==============================================================================
 # Daftar Channel Live TV Indonesia & Internasional — Gratis & Aman untuk Keluarga
-# Semua saluran di bawah ini adalah siaran publik/FTA/FAST legal tanpa konten dewasa.
+# Kandidat FTA/FAST dan siaran publik untuk keluarga. Tidak termasuk sumber bypass DRM.
+# Status akses dan hak distribusi tiap URL bergantung penyedia; sebagian FAST mungkin geo-blocked.
+# Channel berita/umum tetap memerlukan pendampingan orang tua sesuai tayangan.
+# Pembaruan 28 Desember 2026 — dilengkapi header Referer (RTV, TVRI, dll.) & fallback Web Resmi.
+# Referensi tambahan: https://github.com/iptv-org/iptv/blob/master/streams/id.m3u
 # Edit langsung file ini dengan Notepad lalu klik Muat Ulang di Dashboard (tanpa compile).
 #
 # Catatan: Beberapa saluran swasta Indonesia (RCTI, SCTV, Indosiar, MNCTV, GTV)
@@ -12,53 +16,84 @@
 # === INDONESIA NASIONAL & BERITA (FREE-TO-AIR) ===
 #EXTINF:-1 tvg-id="TVRINasional.id" tvg-name="TVRI Nasional" group-title="Indonesia Nasional",TVRI Nasional
 #EXTVLCOPT:http-referrer=https://klik.tvri.go.id/
+#EXTVLCOPT:web-url=https://klik.tvri.go.id/
 https://ott-balancer.tvri.go.id/live/eds/Nasional/hls/Nasional.m3u8
 
 #EXTINF:-1 tvg-id="MetroTV.id@SD" tvg-name="Metro TV" tvg-logo="https://i.imgur.com/QnU70NI.png" group-title="Indonesia Nasional",Metro TV
+#EXTVLCOPT:web-url=https://www.metrotvnews.com/live
 https://edge.medcom.id/live-edge/smil:metro.smil/playlist.m3u8
 
 #EXTINF:-1 tvg-id="BTV.id@SD" tvg-name="BTV Indonesia" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/BTV_%28Indonesia%29_logo_%282025%29.svg/960px-BTV_%28Indonesia%29_logo_%282025%29.svg.png" group-title="Indonesia Nasional",BTV Indonesia
+#EXTVLCOPT:web-url=https://btv.co.id/live
 https://lnd0t3b922.tenbytecdn.com/ta-sg1/90369cf5-6ac2-411d-b3d0-15fae10a2e2c/master.m3u8
 
 #EXTINF:-1 tvg-id="tvOne.id@HD" tvg-name="tvOne HD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/TvOne_2023.svg/960px-TvOne_2023.svg.png" group-title="Indonesia Nasional",tvOne HD
 #EXTVLCOPT:http-referrer=https://www.dens.tv/
+#EXTVLCOPT:web-url=https://www.tvonenews.com/live
 https://op-group1-densxvisionhd-1.dens.tv/h/h40/01.m3u8
 
 #EXTINF:-1 tvg-id="NusantaraTV.id@SD" tvg-name="Nusantara TV" tvg-logo="https://i.imgur.com/viun5hj.png" group-title="Indonesia Nasional",Nusantara TV
+#EXTVLCOPT:web-url=https://nusantaratv.com/live
 https://nusantaratv.siar.us/nusantaratv/live/playlist.m3u8
 
 #EXTINF:-1 tvg-id="Moji.id@SD" tvg-name="Moji" tvg-logo="https://i.imgur.com/mM9zapJ.png" group-title="Indonesia Nasional",Moji
+#EXTVLCOPT:web-url=https://www.vidio.com/live/206-moji
 https://op-flashcon-digdayahd-1.dens.tv/h/h207/01.m3u8
 
 #EXTINF:-1 tvg-id="IndonesianaTV.id@SD" tvg-name="Indonesiana.TV" tvg-logo="https://i.imgur.com/192wiS1.png" group-title="Indonesia Nasional",Indonesiana.TV
 #EXTVLCOPT:http-referrer=https://indonesiana.tv/
+#EXTVLCOPT:web-url=https://indonesiana.tv/
 https://tvstreamcast.com/indonesiana.m3u8
 
 #EXTINF:-1 tvg-id="TheIndonesiaChannel.id@SD" tvg-name="The Indonesia Channel" tvg-logo="https://i.imgur.com/jAAPgpV.png" group-title="Indonesia Nasional",The Indonesia Channel
 https://restreamer.indonusa.id:8443/d5f4ad43-1b5a-4b0f-8bef-5b37224ed221.m3u8
 
 #EXTINF:-1 tvg-id="DAAITV.id@SD" tvg-name="DAAI TV" tvg-logo="https://i.imgur.com/YC7JCHo.png" group-title="Indonesia Nasional",DAAI TV
+#EXTVLCOPT:web-url=https://www.daaitv.co.id/
 https://pull.daaiplus.com/live-DAAIPLUS/live-DAAIPLUS_HD.m3u8
 
 #EXTINF:-1 tvg-id="CNNIndonesia.id@SD" tvg-name="CNN Indonesia" tvg-logo="https://i.imgur.com/l0JyOrm.png" group-title="Indonesia Nasional",CNN Indonesia
-https://video.detik.com/livecnn/smil:cnntv/chunklist_w268557525_b384000_sleng.m3u8
+#EXTVLCOPT:http-referrer=https://www.cnnindonesia.com/
+#EXTVLCOPT:web-url=https://www.cnnindonesia.com/tv
+https://live.cnnindonesia.com/livecnn/smil:cnntv.smil/playlist.m3u8
 
 #EXTINF:-1 tvg-id="CNBCIndonesia.id@SD" tvg-name="CNBC Indonesia" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/CNBC_Indonesia_2025.svg/960px-CNBC_Indonesia_2025.svg.png" group-title="Indonesia Nasional",CNBC Indonesia
-https://video.detik.com/livecnbc/smil:cnbctv/chunklist_w1279679883_b384000_sleng.m3u8
+#EXTVLCOPT:http-referrer=https://www.cnbcindonesia.com/
+#EXTVLCOPT:web-url=https://www.cnbcindonesia.com/tv
+https://live.cnbcindonesia.com/livecnbc/smil:cnbctv.smil/playlist.m3u8
 
 #EXTINF:-1 tvg-id="TransTV.id@HD" tvg-name="Trans TV HD" tvg-logo="https://upload.wikimedia.org/wikipedia/en/thumb/6/62/Trans_TV_2013.svg/960px-Trans_TV_2013.svg.png" group-title="Indonesia Nasional",Trans TV HD
-https://live.cnbcindonesia.com/transtv/smil:transtv.smil/playlist.m3u8
+#EXTVLCOPT:http-referrer=https://www.transtv.co.id/
+#EXTVLCOPT:web-url=https://www.transtv.co.id/live
+https://video.detik.com/transtv/smil:transtv.smil/index.m3u8
 
 #EXTINF:-1 tvg-id="Trans7.id@HD" tvg-name="Trans7 HD" tvg-logo="https://i.imgur.com/fAbGImS.png" group-title="Indonesia Nasional",Trans7 HD
-https://live.cnbcindonesia.com/trans7/smil:trans7.smil/playlist.m3u8
+#EXTVLCOPT:http-referrer=https://www.trans7.co.id/
+#EXTVLCOPT:web-url=https://www.trans7.co.id/live-streaming
+https://video.detik.com/trans7/smil:trans7.smil/index.m3u8
 
 #EXTINF:-1 tvg-id="BeritaSatu.id@SD" tvg-name="BeritaSatu" tvg-logo="https://i.postimg.cc/6pycF7Vx/300px-IDTV.png" group-title="Indonesia Nasional",BeritaSatu
 #EXTVLCOPT:http-referrer=https://www.beritasatu.com/beritasatu-live-streaming
+#EXTVLCOPT:web-url=https://www.beritasatu.com/beritasatu-live-streaming
 https://xtdslboppkkv-pull.bpmedialive.com/live/beritasatu/abr.m3u8
 
 #EXTINF:-1 tvg-id="KompasTV.id@SD" tvg-name="Kompas TV" tvg-logo="https://i.imgur.com/bD6UHeZ.png" group-title="Indonesia Nasional",Kompas TV
 #EXTVLCOPT:http-referrer=https://www.dens.tv/
+#EXTVLCOPT:web-url=https://www.kompas.tv/live
 https://op-group1-swiftservehd-1.dens.tv/h/h234/index.m3u8
+
+#EXTINF:-1 tvg-id="RTV.id@SD" tvg-name="RTV" group-title="Indonesia Nasional",RTV
+#EXTVLCOPT:http-referrer=https://www.rtv.co.id/
+#EXTVLCOPT:web-url=https://www.rtv.co.id/live
+https://rtvstream.rtv.co.id:4555/hls/rtv.m3u8
+
+#EXTINF:-1 tvg-id="GarudaTV.id@SD" tvg-name="Garuda TV" group-title="Indonesia Nasional",Garuda TV
+#EXTVLCOPT:web-url=https://garuda.tv/live/
+https://hgmtv.com:19360/garudatvlivestreaming/garudatvlivestreaming.m3u8
+
+#EXTINF:-1 tvg-id="TVRParlemen.id@SD" tvg-name="TVR Parlemen" group-title="Indonesia Nasional",TVR Parlemen
+#EXTVLCOPT:web-url=https://tvrparlemen.dpr.go.id/
+https://ssv1.dpr.go.id/golive/livestream/playlist.m3u8
 
 # === TVRI DAERAH & DUNIA ===
 #EXTINF:-1 tvg-id="TVRI.id@Jakarta" tvg-name="TVRI Jakarta" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Jakarta
@@ -88,7 +123,79 @@ https://ott-balancer.tvri.go.id/live/eds/Sulsel/hls/Sulsel.m3u8
 #EXTINF:-1 tvg-id="TVRIWorld.id@SD" tvg-name="TVRI World" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/TVRIWorld.png/960px-TVRIWorld.png" group-title="TVRI & Daerah",TVRI World
 https://ott-balancer.tvri.go.id/live/eds/TVRIWorld/hls/TVRIWorld.m3u8
 
-# === ANAK & KELUARGA (AMAN UNTUK SEMUA UMUR) ===
+#EXTINF:-1 tvg-id="TVRI.id@Aceh" tvg-name="TVRI Aceh" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Aceh
+https://ott-balancer.tvri.go.id/live/eds/Aceh/hls/Aceh.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@BangkaBelitung" tvg-name="TVRI Bangka Belitung" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Bangka Belitung
+https://ott-balancer.tvri.go.id/live/eds/Babel/hls/Babel.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Bengkulu" tvg-name="TVRI Bengkulu" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Bengkulu
+https://ott-balancer.tvri.go.id/live/eds/Bengkulu/hls/Bengkulu.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Gorontalo" tvg-name="TVRI Gorontalo" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Gorontalo
+https://ott-balancer.tvri.go.id/live/eds/Gorontalo/hls/Gorontalo.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Jambi" tvg-name="TVRI Jambi" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Jambi
+https://ott-balancer.tvri.go.id/live/eds/Jambi/hls/Jambi.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@WestKalimantan" tvg-name="TVRI Kalimantan Barat" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Kalimantan Barat
+https://ott-balancer.tvri.go.id/live/eds/Kalbar/hls/Kalbar.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@SouthKalimantan" tvg-name="TVRI Kalimantan Selatan" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Kalimantan Selatan
+https://ott-balancer.tvri.go.id/live/eds/Kalsel/hls/Kalsel.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@CentralKalimantan" tvg-name="TVRI Kalimantan Tengah" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Kalimantan Tengah
+https://ott-balancer.tvri.go.id/live/eds/Kalteng/hls/Kalteng.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@EastKalimantan" tvg-name="TVRI Kalimantan Timur" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Kalimantan Timur
+https://ott-balancer.tvri.go.id/live/eds/Kaltim/hls/Kaltim.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Lampung" tvg-name="TVRI Lampung" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Lampung
+https://ott-balancer.tvri.go.id/live/eds/Lampung/hls/Lampung.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Maluku" tvg-name="TVRI Maluku" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Maluku
+https://ott-balancer.tvri.go.id/live/eds/Ambon/hls/Ambon.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@NorthSulawesi" tvg-name="TVRI Sulawesi Utara" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sulawesi Utara
+https://ott-balancer.tvri.go.id/live/eds/Sulut/hls/Sulut.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@WestNusaTenggara" tvg-name="TVRI Nusa Tenggara Barat" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Nusa Tenggara Barat
+https://ott-balancer.tvri.go.id/live/eds/NTB/hls/NTB.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@EastNusaTenggara" tvg-name="TVRI Nusa Tenggara Timur" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Nusa Tenggara Timur
+https://ott-balancer.tvri.go.id/live/eds/NTT/hls/NTT.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Papua" tvg-name="TVRI Papua" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Papua
+https://ott-balancer.tvri.go.id/live/eds/Papua/hls/Papua.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@Riau" tvg-name="TVRI Riau" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Riau
+https://ott-balancer.tvri.go.id/live/eds/Riau/hls/Riau.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@WestSulawesi" tvg-name="TVRI Sulawesi Barat" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sulawesi Barat
+https://ott-balancer.tvri.go.id/live/eds/Sulbar/hls/Sulbar.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@CentralSulawesi" tvg-name="TVRI Sulawesi Tengah" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sulawesi Tengah
+https://ott-balancer.tvri.go.id/live/eds/Sulteng/hls/Sulteng.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@SoutheastSulawesi" tvg-name="TVRI Sulawesi Tenggara" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sulawesi Tenggara
+https://ott-balancer.tvri.go.id/live/eds/Sultra/hls/Sultra.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@WestSumatra" tvg-name="TVRI Sumatera Barat" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sumatera Barat
+https://ott-balancer.tvri.go.id/live/eds/Sumbar/hls/Sumbar.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@SouthSumatra" tvg-name="TVRI Sumatera Selatan" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Sumatera Selatan
+https://ott-balancer.tvri.go.id/live/eds/Sumsel/hls/Sumsel.m3u8
+
+#EXTINF:-1 tvg-id="TVRI.id@WestPapua" tvg-name="TVRI Papua Barat" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" group-title="TVRI & Daerah",TVRI Papua Barat
+https://ott-balancer.tvri.go.id/live/eds/Pabar/hls/Pabar.m3u8
+
+#EXTINF:-1 tvg-id="JogjaTV.id@SD" tvg-name="Jogja TV" group-title="TVRI & Daerah",Jogja TV
+https://stream.jogjatv.co.id/jtvlive/stream/index.m3u8
+
+#EXTINF:-1 tvg-id="TVKU.id@SD" tvg-name="TVKU" group-title="TVRI & Daerah",TVKU
+https://tvku.tv/hlsstream/hls/live.m3u8
+
+# === ANAK & KELUARGA (FAST, AKSES BERGANTUNG WILAYAH) ===
 #EXTINF:-1 tvg-id="MoonbugKids.uk@SD" tvg-name="Moonbug Kids" tvg-logo="https://i.imgur.com/auecTS3.png" group-title="Anak & Keluarga",Moonbug Kids
 https://moonbug-rokuus.amagi.tv/playlist.m3u8
 
@@ -105,9 +212,6 @@ https://dltiqboxjw21d.cloudfront.net/index.m3u8
 https://the-pet-collective-international-dk.samsung.wurl.tv/playlist.m3u8
 
 # === DOKUMENTER, ALAM & SAINS ===
-#EXTINF:-1 tvg-id="BBCEarth.uk@Romania" tvg-name="BBC Earth (FAST)" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/7/7e/BBC_Earth_2023.svg" group-title="Dokumenter & Sains",BBC Earth (FAST)
-https://rundle.tv/proxy5.php?src=https://cdn.sharkan.shop/ert/usergenrx8ofzq1kr-got.htm
-
 #EXTINF:-1 tvg-id="CNAOriginals.sg@SD" tvg-name="CNA Originals" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/CNA_new_logo.svg/500px-CNA_new_logo.svg.png" group-title="Dokumenter & Sains",CNA Originals
 https://amg01082-cna-amg01082c1-rlaxx-us-11304.playouts.now.amagi.tv/playlist.m3u8
 
@@ -137,7 +241,7 @@ https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8
 https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8
 
 #EXTINF:-1 tvg-id="NHKWorldJapan.jp@SD" tvg-name="NHK World Japan" tvg-logo="https://jiotvimages.cdn.jio.com/dare_images/images/NHK_World_Japan.png" group-title="Berita Internasional",NHK World Japan
-https://cdn.pishow.tv/ott/live/455/master.m3u8
+https://media-tyo.hls.nhkworld.jp/hls/w/live/master.m3u8
 
 #EXTINF:-1 tvg-id="EuronewsEnglish.fr@SD" tvg-name="Euronews English" tvg-logo="https://jiotvimages.cdn.jio.com/dare_images/images/Euro_News.png" group-title="Berita Internasional",Euronews English
 https://jmp2.uk/plu-61de96114757070008d33cae.m3u8
@@ -154,9 +258,10 @@ https://tv-trtworld.medya.trt.com.tr/master.m3u8
 #EXTINF:-1 tvg-id="BloombergAsia.us" tvg-name="Bloomberg TV Asia" group-title="Berita Internasional",Bloomberg TV Asia
 https://bloomberg.com/media-manifest/streams/asia.m3u8
 
-# === OLAHRAGA (FREE LEGAL) ===
+# === OLAHRAGA (FTA/FAST, AKSES BERGANTUNG WILAYAH) ===
 #EXTINF:-1 tvg-id="TVRISport.id" tvg-name="TVRI Sport" group-title="Olahraga",TVRI Sport
 #EXTVLCOPT:http-referrer=https://klik.tvri.go.id/
+#EXTVLCOPT:web-url=https://klik.tvri.go.id/
 https://ott-balancer.tvri.go.id/live/eds/SportHD/hls/SportHD.m3u8
 
 #EXTINF:-1 tvg-id="FIFAPlus.uk@English" tvg-name="FIFA+" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png" group-title="Olahraga",FIFA+
@@ -174,3 +279,23 @@ https://5bf7b725107e5.streamlock.net/tv9/tv9/playlist.m3u8
 
 #EXTINF:-1 tvg-id="MadaniTV.id@SD" tvg-name="Madani TV" tvg-logo="https://i.imgur.com/8aonQ0v.png" group-title="Religi & Edukasi",Madani TV
 https://stream.asianastream.com/madani/madanitv.smil/playlist.m3u8
+
+#EXTINF:-1 tvg-id="RodjaTV.id@SD" tvg-name="Rodja TV" group-title="Religi & Edukasi",Rodja TV
+#EXTVLCOPT:web-url=https://rodja.tv/
+https://rodjatv.com/rodjatv/live.m3u8
+
+#EXTINF:-1 tvg-id="MQTV.id@SD" tvg-name="MQTV Bandung" group-title="Religi & Edukasi",MQTV Bandung
+https://5bf7b725107e5.streamlock.net/mqtv/mqtv/playlist.m3u8
+
+#EXTINF:-1 tvg-id="SalamTV.id@SD" tvg-name="Salam TV" group-title="Religi & Edukasi",Salam TV
+#EXTVLCOPT:http-referrer=https://salamtelevisi.com/
+#EXTVLCOPT:web-url=https://salamtelevisi.com/
+https://live.salamtelevisi.com/hls/0/stream.m3u8
+
+# === FALLBACK WEB RESMI (BUKAN HLS; BUKA DI BROWSER DASHBOARD) ===
+# RCTI, MNCTV, GTV, iNews: https://www.rctiplus.com/
+# SCTV, Indosiar, Mentari TV: https://www.vidio.com/
+# ANTV: https://www.transtv.co.id/live/streaming-tv/antv
+# MDTV: https://www.transtv.co.id/live/streaming-tv/mdtv
+# Mentari TV: https://www.transtv.co.id/live/streaming-tv/mentaritv
+# Catatan: program tertentu mungkin memerlukan login, paket, atau memiliki pembatasan hak siar.
