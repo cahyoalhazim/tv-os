@@ -1,0 +1,56 @@
+{
+  "settings": {
+    "title": "Smart TV",
+    "subtitle": "Windows 10 Entertainment Hub",
+    "edge_path": "",
+    "edge_args": [
+      "--start-fullscreen"
+    ]
+  },
+  "apps": [
+    {
+      "id": "live-tv",
+      "name": "Live TV Lokal",
+      "subtitle": "Siaran IPTV terintegrasi (.m3u8)",
+      "type": "iptv",
+      "url": "",
+      "icon": "livetv",
+      "accent": "#16a34a",
+      "badge": "LIVE",
+      "enabled": true
+    },
+    {
+      "id": "netflix",
+      "name": "Netflix",
+      "subtitle": "Film & serial — PlayReady DRM native",
+      "type": "edge_app",
+      "url": "https://www.netflix.com",
+      "icon": "netflix",
+      "accent": "#e50914",
+      "badge": "DRM Native",
+      "enabled": true
+    },
+    {
+      "id": "youtube-tv",
+      "name": "YouTube TV",
+      "subtitle": "Video & siaran layar lebar",
+      "type": "edge_app",
+      "url": "https://www.youtube.com/tv",
+      "icon": "youtube",
+      "accent": "#ff0033",
+      "badge": "App Mode",
+      "enabled": true
+    },
+    {
+      "id": "vidio",
+      "name": "Vidio",
+      "subtitle": "Olahraga, sinetron & TV Indonesia",
+      "type": "edge_app",
+      "url": "https://www.vidio.com",
+      "icon": "vidio",
+      "accent": "#e11d48",
+      "badge": "DRM Native",
+      "enabled": true
+    }
+  ]
+}

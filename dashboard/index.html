@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart TV Dashboard — Windows 10</title>
+  <meta name="description" content="Dashboard Smart TV ringan untuk Windows 10 dengan pemutar Live TV IPTV (hls.js) dan launcher Microsoft Edge App Mode untuk streaming DRM native." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%2312161f'/%3E%3Crect x='4.5' y='6' width='19' height='13' rx='2.5' fill='none' stroke='%23f4f6fa' stroke-width='2'/%3E%3Cpath d='M10 22h8M14 19v3' stroke='%23f4f6fa' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M12 10l5 2.5-5 2.5z' fill='%2322c55e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <div class="shell" id="dashboard-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2.5" y="4.5" width="23" height="15.5" rx="3.2" stroke="currentColor" stroke-width="2"/>
+            <path d="M9.5 23.5H18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M14 20V23.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M12 9.5L17.2 12.25L12 15V9.5Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="dashboard-title">Smart TV</h1>
+          <p id="dashboard-subtitle">Windows 10 Entertainment Hub</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="topbar-actions">
+          <div class="connection-status" id="backend-status" title="Status koneksi server lokal">
+            <span class="status-dot" id="backend-status-dot"></span>
+            <span class="status-text" id="backend-status-text">Menghubungkan...</span>
+          </div>
+
+          <button type="button" class="icon-action-btn" id="btn-reload-config" title="Muat ulang apps.json dan channels.m3u">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.75h-3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Muat Ulang</span>
+          </button>
+
+          <button type="button" class="icon-action-btn primary-action" id="btn-open-add-app" title="Tambah shortcut layanan streaming ke config/apps.json">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span>Tambah App</span>
+          </button>
+        </div>
+
+        <div class="clock-block" aria-live="off">
+          <div class="clock-time" id="clock-time">--:--</div>
+          <div class="clock-date" id="clock-date">Memuat tanggal...</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="home-main">
+      <section class="section-header">
+        <div>
+          <h2 class="section-title">Aplikasi &amp; Siaran</h2>
+          <p class="section-meta" id="apps-summary">Pilih kartu untuk menonton Live TV atau membuka aplikasi streaming layar penuh</p>
+        </div>
+        <div class="channel-count-pill" id="home-channel-pill" hidden>
+          <span class="live-indicator-dot"></span>
+          <span id="home-channel-count">0 channel siap diputar</span>
+        </div>
+      </section>
+
+      <section class="app-grid" id="app-grid" aria-label="Daftar aplikasi Smart TV">
+        <!-- App cards rendered dynamically from config/apps.json -->
+      </section>
+    </main>
+
+    <!-- Footer Shortcut Hints -->
+    <footer class="hint-bar">
+      <div class="hint-group">
+        <span class="hint-item"><kbd>Klik</kbd> Buka aplikasi</span>
+        <span class="hint-sep" aria-hidden="true">&middot;</span>
+        <span class="hint-item"><kbd>Alt</kbd> + <kbd>F4</kbd> Kembali dari Edge App Mode</span>
+        <span class="hint-sep" aria-hidden="true">&middot;</span>
+        <span class="hint-item"><kbd>F</kbd> / <kbd>Klik 2&times;</kbd> Layar penuh TV</span>
+        <span class="hint-sep" aria-hidden="true">&middot;</span>
+        <span class="hint-item"><kbd>Spasi</kbd> Play / Pause</span>
+        <span class="hint-sep" aria-hidden="true">&middot;</span>
+        <span class="hint-item"><kbd>Esc</kbd> Tutup modal</span>
+      </div>
+      <div class="hint-config-note">
+        Edit langsung <code>config/apps.json</code> &amp; <code>config/channels.m3u</code> tanpa compile
+      </div>
+    </footer>
+  </div>
+
+  <!-- Live TV Lokal (IPTV Player) Fullscreen Modal -->
+  <div class="iptv-modal" id="iptv-modal" role="dialog" aria-modal="true" aria-label="Pemutar Live TV Lokal" hidden>
+    <div class="iptv-layout" id="iptv-layout">
+      <!-- Video Stage -->
+      <section class="player-stage" id="player-stage">
+        <video id="tv-video" playsinline></video>
+
+        <!-- Top Floating HUD -->
+        <div class="player-hud player-hud-top" id="player-hud-top">
+          <div class="hud-left">
+            <button type="button" class="hud-back-btn" id="btn-close-iptv" title="Kembali ke Beranda (Esc)">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M12.5 5L7.5 10L12.5 15" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Beranda</span>
+            </button>
+
+            <div class="now-playing-meta">
+              <div class="now-playing-title-row">
+                <h2 class="now-playing-name" id="player-channel-name">Pilih Channel</h2>
+                <span class="stream-badge" id="player-stream-status" data-state="idle">Siap</span>
+              </div>
+              <p class="now-playing-sub" id="player-channel-group">Live TV Lokal &middot; HLS (.m3u8)</p>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <span class="quality-badge" id="player-quality-badge" hidden>AUTO</span>
+            <button type="button" class="hud-icon-btn" id="btn-toggle-sidebar" title="Sembunyikan / Tampilkan daftar channel">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M12.5 3.5v13" stroke="currentColor" stroke-width="1.6"/>
+              </svg>
+              <span>Daftar Channel</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Status / Loading / Error Overlay -->
+        <div class="player-overlay-state" id="player-overlay-state">
+          <div class="overlay-card" id="player-overlay-card">
+            <div class="spinner" id="player-spinner" hidden></div>
+            <div class="overlay-icon" id="player-overlay-icon" aria-hidden="true">
+              <svg viewBox="0 0 40 40" fill="none">
+                <rect x="4" y="7" width="32" height="22" rx="4" stroke="currentColor" stroke-width="2.2"/>
+                <path d="M14 34H26" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M17 14.5L25 18L17 21.5V14.5Z" fill="currentColor"/>
+              </svg>
+            </div>
+            <h3 id="player-overlay-title">Pilih Channel di Panel Samping</h3>
+            <p id="player-overlay-desc">Klik salah satu kanal di sebelah kanan untuk mulai memutar siaran Live TV (.m3u8).</p>
+            <div class="overlay-actions" id="player-overlay-actions" hidden>
+              <button type="button" class="overlay-btn primary" id="btn-retry-stream">Muat Ulang Stream</button>
+              <button type="button" class="overlay-btn" id="btn-try-proxy">Coba Lewat Proxy CORS</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Controls Bar -->
+        <div class="player-hud player-hud-bottom" id="player-hud-bottom">
+          <div class="controls-left">
+            <button type="button" class="ctrl-btn" id="btn-play-pause" title="Play / Pause (Spasi)" aria-label="Play atau Pause">
+              <svg class="icon-play" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M6 4.5l10 5.5-10 5.5V4.5z"/>
+              </svg>
+              <svg class="icon-pause" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" hidden>
+                <rect x="5" y="4.5" width="3.5" height="11" rx="1"/>
+                <rect x="11.5" y="4.5" width="3.5" height="11" rx="1"/>
+              </svg>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="btn-prev-channel" title="Channel sebelumnya ([)" aria-label="Channel sebelumnya">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M13 5L8 10L13 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="btn-next-channel" title="Channel berikutnya (])" aria-label="Channel berikutnya">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M7 5L12 10L7 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+
+            <div class="volume-control">
+              <button type="button" class="ctrl-btn" id="btn-mute" title="Bisukan / Nyalakan suara (M)" aria-label="Mute">
+                <svg class="icon-vol-on" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M3.5 8v4h3.2l4.3 3.5V4.5L6.7 8H3.5z" fill="currentColor"/>
+                  <path d="M14 7.2a4 4 0 0 1 0 5.6M16.2 5a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <svg class="icon-vol-off" viewBox="0 0 20 20" fill="none" aria-hidden="true" hidden>
+                  <path d="M3.5 8v4h3.2l4.3 3.5V4.5L6.7 8H3.5z" fill="currentColor"/>
+                  <path d="M14 7.5l4 5M18 7.5l-4 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <input type="range" id="volume-slider" min="0" max="1" step="0.02" value="1" aria-label="Volume" />
+            </div>
+          </div>
+
+          <div class="controls-right">
+            <button type="button" class="ctrl-pill-btn" id="btn-toggle-proxy" title="Aktifkan proxy backend lokal jika stream terkena blokir CORS">
+              <span class="proxy-dot" id="proxy-dot"></span>
+              <span>Proxy CORS</span>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="btn-reload-stream" title="Muat ulang stream saat ini" aria-label="Muat ulang stream">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M16 10a6 6 0 1 1-1.75-4.25M16 4v3.5h-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="btn-fullscreen" title="Layar penuh (F atau klik 2x)" aria-label="Fullscreen">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Side Panel: Channel List -->
+      <aside class="channel-sidebar" id="channel-sidebar" aria-label="Daftar channel Live TV">
+        <div class="sidebar-header">
+          <div>
+            <h3>Daftar Channel</h3>
+            <p class="sidebar-subtitle" id="sidebar-channel-meta">Memuat config/channels.m3u...</p>
+          </div>
+          <button type="button" class="sidebar-refresh-btn" id="btn-reload-channels" title="Muat ulang daftar dari config/channels.m3u">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.75h-3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="sidebar-search">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <input type="search" id="channel-search-input" placeholder="Cari channel..." autocomplete="off" />
+          <button type="button" class="search-clear-btn" id="btn-clear-search" aria-label="Hapus pencarian" hidden>&times;</button>
+        </div>
+
+        <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Kategori channel">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="channel-list" id="channel-list" role="listbox" aria-label="Channel tersedia">
+          <!-- Populated dynamically -->
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Quick Add App Modal (FR-07) -->
+  <div class="dialog-backdrop" id="add-app-modal" role="dialog" aria-modal="true" aria-labelledby="add-app-title" hidden>
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <div>
+          <h2 id="add-app-title">Tambah Shortcut Aplikasi</h2>
+          <p>Disimpan langsung ke <code>config/apps.json</code> tanpa perlu compile.</p>
+        </div>
+        <button type="button" class="dialog-close-btn" id="btn-close-add-app" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="preset-section">
+        <span class="preset-label">Isi cepat layanan populer:</span>
+        <div class="preset-chips" id="preset-chips">
+          <button type="button" class="preset-chip" data-name="Disney+ Hotstar" data-url="https://www.hotstar.com/id" data-subtitle="Film Disney, Pixar, Marvel & Star Wars" data-icon="disney" data-accent="#1d4ed8" data-badge="DRM Native">Disney+ Hotstar</button>
+          <button type="button" class="preset-chip" data-name="Prime Video" data-url="https://www.primevideo.com" data-subtitle="Film & serial Amazon Originals" data-icon="prime" data-accent="#0284c7" data-badge="DRM Native">Prime Video</button>
+          <button type="button" class="preset-chip" data-name="Apple TV+" data-url="https://tv.apple.com" data-subtitle="Apple Originals layar lebar" data-icon="appletv" data-accent="#52525b" data-badge="DRM Native">Apple TV+</button>
+          <button type="button" class="preset-chip" data-name="Vision+" data-url="https://www.visionplus.id" data-subtitle="TV Nasional & olahraga Indonesia" data-icon="vision" data-accent="#0f766e" data-badge="DRM Native">Vision+</button>
+        </div>
+      </div>
+
+      <form id="add-app-form" class="dialog-form">
+        <div class="form-field">
+          <label for="input-app-name">Nama Aplikasi</label>
+          <input type="text" id="input-app-name" name="name" placeholder="Contoh: Disney+ Hotstar" required maxlength="80" />
+        </div>
+
+        <div class="form-field">
+          <label for="input-app-url">URL Layanan Streaming</label>
+          <input type="url" id="input-app-url" name="url" placeholder="https://www.hotstar.com/id" required />
+        </div>
+
+        <div class="form-field">
+          <label for="input-app-subtitle">Deskripsi Singkat</label>
+          <input type="text" id="input-app-subtitle" name="subtitle" placeholder="Film & serial — Edge App Mode" maxlength="140" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="input-app-badge">Label Badge</label>
+            <input type="text" id="input-app-badge" name="badge" value="DRM Native" maxlength="32" />
+          </div>
+
+          <div class="form-field">
+            <label for="input-app-accent">Warna Aksen</label>
+            <div class="color-picker-row">
+              <input type="color" id="input-app-accent" name="accent" value="#1d4ed8" />
+              <span id="accent-hex-label">#1d4ed8</span>
+            </div>
+          </div>
+        </div>
+
+        <input type="hidden" id="input-app-icon" name="icon" value="web" />
+
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn secondary" id="btn-cancel-add-app">Batal</button>
+          <button type="submit" class="dialog-btn primary" id="btn-submit-add-app">Simpan ke apps.json</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+</body>
+</html>

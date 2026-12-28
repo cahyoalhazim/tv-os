@@ -1,0 +1,621 @@
+"""
+Smart TV Dashboard (Windows 10) — Local Backend Bridge
+Ringan, zero-compile, tanpa build step:
+- Menyajikan antarmuka Dashboard dari folder dashboard/
+- Membaca config/apps.json dan config/channels.m3u (atau channels.json) secara dinamis
+- Meluncurkan Microsoft Edge App Mode (--app=<URL> --start-fullscreen) untuk DRM native
+- Menyediakan CORS bypass proxy untuk playlist .m3u/.m3u8 dan segmen HLS
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urljoin, urlparse
+
+import requests
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
+
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_DIR = BASE_DIR / "config"
+DASHBOARD_DIR = BASE_DIR / "dashboard"
+APPS_CONFIG_PATH = CONFIG_DIR / "apps.json"
+CHANNELS_M3U_PATH = CONFIG_DIR / "channels.m3u"
+CHANNELS_JSON_PATH = CONFIG_DIR / "channels.json"
+
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+)
+
+EXTINF_ATTR_RE = re.compile(r'([a-zA-Z0-9_-]+)="([^"]*)"')
+HLS_URI_ATTR_RE = re.compile(r'URI="([^"]+)"')
+
+app = FastAPI(
+    title="Smart TV Dashboard Local Bridge",
+    version="1.0.0",
+    description="Local FastAPI bridge for Smart TV Dashboard on Windows 10",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class AppCreatePayload(BaseModel):
+    id: str | None = Field(default=None, max_length=64)
+    name: str = Field(..., min_length=1, max_length=80)
+    subtitle: str = Field(default="Streaming via Edge App Mode", max_length=140)
+    url: str = Field(..., min_length=8, max_length=1000)
+    icon: str = Field(default="web", max_length=100)
+    accent: str = Field(default="#2563eb", max_length=24)
+    badge: str = Field(default="App Mode", max_length=32)
+
+
+def _no_cache_headers() -> dict[str, str]:
+    return {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        "Pragma": "no-cache",
+        "Expires": "0",
+    }
+
+
+def _slugify(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", value.lower().strip()).strip("-")
+    return slug or "custom-app"
+
+
+def _validate_http_url(url: str) -> str:
+    cleaned = url.strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(
+            status_code=400,
+            detail="URL harus diawali http:// atau https:// dan memiliki host yang valid.",
+        )
+    return cleaned
+
+
+def load_apps_config() -> dict[str, Any]:
+    """Read config/apps.json fresh from disk on every request (zero-compile)."""
+    default_config: dict[str, Any] = {
+        "settings": {
+            "title": "Smart TV",
+            "subtitle": "Windows 10 Entertainment Hub",
+            "edge_path": "",
+            "edge_args": ["--start-fullscreen"],
+        },
+        "apps": [],
+    }
+    if not APPS_CONFIG_PATH.exists():
+        return default_config
+
+    try:
+        raw = json.loads(APPS_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal membaca config/apps.json: {exc}",
+        ) from exc
+
+    if isinstance(raw, list):
+        return {"settings": default_config["settings"], "apps": raw}
+
+    settings = {**default_config["settings"], **raw.get("settings", {})}
+    apps = raw.get("apps", [])
+    return {"settings": settings, "apps": apps}
+
+
+def save_apps_config(config: dict[str, Any]) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    APPS_CONFIG_PATH.write_text(
+        json.dumps(config, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def find_edge_executable(custom_path: str = "") -> str | None:
+    """Locate Microsoft Edge executable on Windows 10 (or override path)."""
+    candidates: list[str] = []
+
+    env_override = os.environ.get("EDGE_PATH", "").strip()
+    if env_override:
+        candidates.append(env_override)
+    if custom_path and custom_path.strip():
+        candidates.append(custom_path.strip())
+
+    for cmd in ("msedge.exe", "msedge", "microsoft-edge", "microsoft-edge-stable"):
+        resolved = shutil.which(cmd)
+        if resolved:
+            candidates.append(resolved)
+
+    if platform.system() == "Windows":
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        program_files_x86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        program_files = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        candidates.extend(
+            [
+                os.path.join(program_files_x86, "Microsoft", "Edge", "Application", "msedge.exe"),
+                os.path.join(program_files, "Microsoft", "Edge", "Application", "msedge.exe"),
+            ]
+        )
+        if local_app_data:
+            candidates.append(
+                os.path.join(local_app_data, "Microsoft", "Edge", "Application", "msedge.exe")
+            )
+
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return candidate
+    return None
+
+
+def parse_m3u(content: str) -> list[dict[str, Any]]:
+    """Parse standard #EXTM3U playlist into structured channel list."""
+    channels: list[dict[str, Any]] = []
+    current_meta: dict[str, Any] | None = None
+    vlc_opts: dict[str, str] = {}
+
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#EXTM3U"):
+            continue
+
+        if line.startswith("#EXTINF"):
+            attrs = dict(EXTINF_ATTR_RE.findall(line))
+            comma_idx = line.rfind(",")
+            display_name = line[comma_idx + 1 :].strip() if comma_idx != -1 else ""
+            if not display_name:
+                display_name = attrs.get("tvg-name") or attrs.get("tvg-id") or "Channel"
+
+            current_meta = {
+                "id": attrs.get("tvg-id") or "",
+                "name": display_name,
+                "logo": attrs.get("tvg-logo") or "",
+                "group": attrs.get("group-title") or "Umum",
+            }
+            vlc_opts = {}
+            continue
+
+        if line.startswith("#EXTVLCOPT:"):
+            opt = line[len("#EXTVLCOPT:") :].strip()
+            if "=" in opt:
+                key, val = opt.split("=", 1)
+                vlc_opts[key.strip().lower()] = val.strip()
+            continue
+
+        if line.startswith("#"):
+            continue
+
+        # Stream URL line
+        stream_url = line
+        idx = len(channels) + 1
+        meta = current_meta or {
+            "id": f"ch-{idx}",
+            "name": f"Channel {idx}",
+            "logo": "",
+            "group": "Umum",
+        }
+        channel_id = meta["id"] or f"{_slugify(meta['name'])}-{idx}"
+        entry: dict[str, Any] = {
+            "id": channel_id,
+            "number": idx,
+            "name": meta["name"],
+            "logo": meta["logo"],
+            "group": meta["group"],
+            "url": stream_url,
+        }
+        if vlc_opts:
+            entry["options"] = vlc_opts
+        channels.append(entry)
+        current_meta = None
+        vlc_opts = {}
+
+    return channels
+
+
+def load_local_channels() -> tuple[list[dict[str, Any]], list[str]]:
+    """Load channels from config/channels.m3u and/or config/channels.json dynamically."""
+    channels: list[dict[str, Any]] = []
+    sources: list[str] = []
+
+    if CHANNELS_M3U_PATH.exists():
+        m3u_text = CHANNELS_M3U_PATH.read_text(encoding="utf-8", errors="replace")
+        channels.extend(parse_m3u(m3u_text))
+        sources.append("config/channels.m3u")
+
+    if CHANNELS_JSON_PATH.exists():
+        try:
+            raw_json = json.loads(CHANNELS_JSON_PATH.read_text(encoding="utf-8"))
+            items = raw_json if isinstance(raw_json, list) else raw_json.get("channels", [])
+            for item in items:
+                if not isinstance(item, dict) or not item.get("url"):
+                    continue
+                idx = len(channels) + 1
+                name = str(item.get("name") or f"Channel {idx}")
+                channels.append(
+                    {
+                        "id": str(item.get("id") or f"{_slugify(name)}-{idx}"),
+                        "number": idx,
+                        "name": name,
+                        "logo": str(item.get("logo") or ""),
+                        "group": str(item.get("group") or item.get("category") or "Umum"),
+                        "url": str(item["url"]).strip(),
+                    }
+                )
+            sources.append("config/channels.json")
+        except (json.JSONDecodeError, OSError) as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Gagal membaca config/channels.json: {exc}",
+            ) from exc
+
+    # Re-index sequentially
+    for i, ch in enumerate(channels, start=1):
+        ch["number"] = i
+
+    return channels, sources
+
+
+def _rewrite_hls_playlist(text: str, base_url: str) -> str:
+    """Rewrite relative and absolute URLs inside an .m3u8 manifest to pass through /api/proxy."""
+    rewritten_lines: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            rewritten_lines.append(raw_line)
+            continue
+
+        if stripped.startswith("#"):
+            # Rewrite URI="..." inside tags such as #EXT-X-KEY or #EXT-X-MAP or #EXT-X-MEDIA
+            if 'URI="' in raw_line:
+                def _replace_uri(match: re.Match[str]) -> str:
+                    target = urljoin(base_url, match.group(1))
+                    return f'URI="/api/proxy?url={quote(target, safe="")}"'
+
+                rewritten_lines.append(HLS_URI_ATTR_RE.sub(_replace_uri, raw_line))
+            else:
+                rewritten_lines.append(raw_line)
+            continue
+
+        absolute_url = urljoin(base_url, stripped)
+        rewritten_lines.append(f"/api/proxy?url={quote(absolute_url, safe='')}")
+
+    return "\n".join(rewritten_lines) + "\n"
+
+
+@app.get("/api/health")
+def health_check() -> JSONResponse:
+    config = load_apps_config()
+    edge_path = find_edge_executable(config["settings"].get("edge_path", ""))
+    return JSONResponse(
+        {
+            "status": "ok",
+            "platform": platform.system(),
+            "edge_found": bool(edge_path),
+            "edge_path": edge_path,
+        },
+        headers=_no_cache_headers(),
+    )
+
+
+@app.get("/api/apps")
+def get_apps() -> JSONResponse:
+    config = load_apps_config()
+    enabled_apps = [item for item in config["apps"] if item.get("enabled", True)]
+    return JSONResponse(
+        {
+            "settings": config["settings"],
+            "apps": enabled_apps,
+            "total": len(enabled_apps),
+        },
+        headers=_no_cache_headers(),
+    )
+
+
+@app.post("/api/apps")
+def create_app_shortcut(payload: AppCreatePayload) -> JSONResponse:
+    url = _validate_http_url(payload.url)
+    config = load_apps_config()
+    existing_ids = {str(item.get("id", "")).lower() for item in config["apps"]}
+
+    base_id = _slugify(payload.id or payload.name)
+    app_id = base_id
+    suffix = 2
+    while app_id in existing_ids:
+        app_id = f"{base_id}-{suffix}"
+        suffix += 1
+
+    new_app = {
+        "id": app_id,
+        "name": payload.name.strip(),
+        "subtitle": payload.subtitle.strip() or "Streaming via Edge App Mode",
+        "type": "edge_app",
+        "url": url,
+        "icon": payload.icon.strip() or "web",
+        "accent": payload.accent.strip() or "#2563eb",
+        "badge": payload.badge.strip() or "App Mode",
+        "enabled": True,
+        "custom": True,
+    }
+    config["apps"].append(new_app)
+    save_apps_config(config)
+
+    return JSONResponse(
+        {"status": "created", "app": new_app},
+        status_code=201,
+        headers=_no_cache_headers(),
+    )
+
+
+@app.delete("/api/apps/{app_id}")
+def delete_app_shortcut(app_id: str) -> JSONResponse:
+    if app_id == "live-tv":
+        raise HTTPException(
+            status_code=400,
+            detail="Kartu Live TV Lokal bawaan tidak dapat dihapus dari UI.",
+        )
+
+    config = load_apps_config()
+    original_len = len(config["apps"])
+    config["apps"] = [item for item in config["apps"] if item.get("id") != app_id]
+
+    if len(config["apps"]) == original_len:
+        raise HTTPException(status_code=404, detail=f"Aplikasi '{app_id}' tidak ditemukan.")
+
+    save_apps_config(config)
+    return JSONResponse(
+        {"status": "deleted", "id": app_id},
+        headers=_no_cache_headers(),
+    )
+
+
+@app.post("/launch/{app_id}")
+def launch_app(app_id: str) -> JSONResponse:
+    """Launch a configured streaming app via Microsoft Edge App Mode (--app --start-fullscreen)."""
+    config = load_apps_config()
+    target = next((item for item in config["apps"] if item.get("id") == app_id), None)
+
+    if not target:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Aplikasi '{app_id}' tidak ditemukan di config/apps.json.",
+        )
+
+    if target.get("type") == "iptv":
+        return JSONResponse(
+            {
+                "status": "internal",
+                "message": "Live TV Lokal dibuka langsung di dalam Dashboard.",
+                "app": target,
+            }
+        )
+
+    url = _validate_http_url(str(target.get("url", "")))
+    edge_path = find_edge_executable(config["settings"].get("edge_path", ""))
+
+    if not edge_path:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Microsoft Edge (msedge.exe) tidak ditemukan di sistem ini. "
+                "Pastikan berjalan di Windows 10 dengan Microsoft Edge terpasang, "
+                "atau atur 'edge_path' di config/apps.json."
+            ),
+        )
+
+    global_args = config["settings"].get("edge_args", ["--start-fullscreen"])
+    if not isinstance(global_args, list):
+        global_args = ["--start-fullscreen"]
+
+    app_extra_args = target.get("extra_args", [])
+    if not isinstance(app_extra_args, list):
+        app_extra_args = []
+
+    cmd = [edge_path, f"--app={url}"]
+    for flag in [*global_args, *app_extra_args]:
+        flag_str = str(flag).strip()
+        if flag_str and flag_str not in cmd:
+            cmd.append(flag_str)
+
+    popen_kwargs: dict[str, Any] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "stdin": subprocess.DEVNULL,
+    }
+    if platform.system() == "Windows":
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    try:
+        subprocess.Popen(cmd, **popen_kwargs)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal menjalankan Microsoft Edge: {exc}",
+        ) from exc
+
+    return JSONResponse(
+        {
+            "status": "launched",
+            "app_id": app_id,
+            "name": target.get("name", app_id),
+            "url": url,
+            "hint": "Tekan Alt + F4 untuk menutup jendela dan kembali ke Dashboard.",
+        },
+        headers=_no_cache_headers(),
+    )
+
+
+@app.get("/api/channels")
+def get_channels(
+    url: str | None = Query(
+        default=None,
+        description="Opsional: URL playlist .m3u eksternal untuk dibaca melalui backend (bebas CORS)",
+    ),
+) -> JSONResponse:
+    if url:
+        remote_url = _validate_http_url(url)
+        try:
+            resp = requests.get(
+                remote_url,
+                headers={"User-Agent": DEFAULT_USER_AGENT},
+                timeout=12,
+            )
+            resp.raise_for_status()
+        except requests.RequestException as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Gagal mengambil playlist remote: {exc}",
+            ) from exc
+        channels = parse_m3u(resp.text)
+        sources = [remote_url]
+    else:
+        channels, sources = load_local_channels()
+
+    groups: list[str] = []
+    seen: set[str] = set()
+    for ch in channels:
+        grp = ch.get("group") or "Umum"
+        if grp not in seen:
+            seen.add(grp)
+            groups.append(grp)
+
+    return JSONResponse(
+        {
+            "channels": channels,
+            "groups": groups,
+            "count": len(channels),
+            "sources": sources,
+        },
+        headers=_no_cache_headers(),
+    )
+
+
+@app.get("/api/proxy")
+def proxy_stream(
+    url: str = Query(..., description="URL target .m3u8 atau segmen stream untuk bypass CORS"),
+) -> Response:
+    """Lightweight CORS bypass proxy for HLS playlists (.m3u8) and stream segments."""
+    target_url = _validate_http_url(url)
+    try:
+        upstream = requests.get(
+            target_url,
+            headers={"User-Agent": DEFAULT_USER_AGENT},
+            timeout=(8, 20),
+            stream=True,
+            allow_redirects=True,
+        )
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Tidak dapat terhubung ke server stream: {exc}",
+        ) from exc
+
+    if upstream.status_code >= 400:
+        upstream.close()
+        raise HTTPException(
+            status_code=upstream.status_code,
+            detail=f"Server stream mengembalikan HTTP {upstream.status_code}.",
+        )
+
+    content_type = upstream.headers.get("Content-Type", "application/octet-stream")
+    final_url = upstream.url or target_url
+    lower_ct = content_type.lower()
+    lower_path = urlparse(final_url).path.lower()
+
+    is_playlist = (
+        lower_path.endswith(".m3u8")
+        or lower_path.endswith(".m3u")
+        or "mpegurl" in lower_ct
+    )
+
+    if is_playlist:
+        try:
+            playlist_text = upstream.text
+        finally:
+            upstream.close()
+        rewritten = _rewrite_hls_playlist(playlist_text, final_url)
+        return Response(
+            content=rewritten,
+            media_type="application/vnd.apple.mpegurl",
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                **_no_cache_headers(),
+            },
+        )
+
+    def _stream_chunks():
+        try:
+            for chunk in upstream.iter_content(chunk_size=65536):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return StreamingResponse(
+        _stream_chunks(),
+        media_type=content_type.split(";")[0].strip() or "application/octet-stream",
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
+@app.get("/favicon.ico")
+def serve_favicon() -> Response:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">'
+        '<rect width="28" height="28" rx="7" fill="#12161f"/>'
+        '<rect x="4.5" y="6" width="19" height="13" rx="2.5" fill="none" stroke="#f4f6fa" stroke-width="2"/>'
+        '<path d="M10 22h8M14 19v3" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round"/>'
+        '<path d="M12 10l5 2.5-5 2.5z" fill="#22c55e"/>'
+        "</svg>"
+    )
+    return Response(content=svg, media_type="image/svg+xml")
+
+
+@app.get("/")
+def serve_dashboard_index() -> FileResponse:
+    index_path = DASHBOARD_DIR / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="dashboard/index.html tidak ditemukan.")
+    return FileResponse(index_path, headers=_no_cache_headers())
+
+
+@app.get("/{asset_path:path}")
+def serve_dashboard_asset(asset_path: str) -> FileResponse:
+    """Serve files from dashboard/ with no-cache headers so edits reflect immediately."""
+    safe_root = DASHBOARD_DIR.resolve()
+    candidate = (safe_root / asset_path).resolve()
+
+    if safe_root not in candidate.parents and candidate != safe_root:
+        raise HTTPException(status_code=403, detail="Akses path tidak diizinkan.")
+    if not candidate.is_file():
+        raise HTTPException(status_code=404, detail="File tidak ditemukan.")
+
+    return FileResponse(candidate, headers=_no_cache_headers())
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.environ.get("TV_PORT", "8000"))
+    host = os.environ.get("TV_HOST", "127.0.0.1")
+    uvicorn.run(app, host=host, port=port, log_level="info")

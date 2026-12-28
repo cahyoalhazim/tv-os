@@ -1,0 +1,41 @@
+#EXTM3U
+# ==============================================================================
+# Daftar Channel Live TV Lokal & Legal IPTV (.m3u8)
+# Edit file ini dengan Notepad / editor teks lalu refresh Dashboard (tanpa compile).
+# Format:
+#   #EXTINF:-1 tvg-id="id" tvg-logo="https://..." group-title="Kategori",Nama Channel
+#   https://url-stream-anda.m3u8
+# ==============================================================================
+
+# --- Berita & Nasional (Indonesia - Legal Public Streams) ---
+#EXTINF:-1 tvg-id="CNNIndonesia" tvg-name="CNN Indonesia" group-title="Berita & Nasional",CNN Indonesia
+https://live.cnnindonesia.com/livecnn/smil:cnntv.smil/playlist.m3u8
+
+#EXTINF:-1 tvg-id="CNBCIndonesia" tvg-name="CNBC Indonesia" group-title="Berita & Nasional",CNBC Indonesia
+https://live.cnbcindonesia.com/livecnbc/smil:cnbctv.smil/playlist.m3u8
+
+#EXTINF:-1 tvg-id="TVRINasional" tvg-name="TVRI Nasional" group-title="Berita & Nasional",TVRI Nasional
+https://ott-balancer.tvri.go.id/live/eds/Nasional/hls/Nasional.m3u8
+
+#EXTINF:-1 tvg-id="TVRISport" tvg-name="TVRI Sport" group-title="Olahraga",TVRI Sport
+https://ott-balancer.tvri.go.id/live/eds/SportHD/hls/SportHD.m3u8
+
+#EXTINF:-1 tvg-id="TVRIWorld" tvg-name="TVRI World" group-title="Internasional",TVRI World
+https://ott-balancer.tvri.go.id/live/eds/TVRIWorld/hls/TVRIWorld.m3u8
+
+# --- Internasional (Free-to-Air Legal Streams) ---
+#EXTINF:-1 tvg-id="NHKWorld" tvg-name="NHK World Japan" group-title="Internasional",NHK World Japan
+https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8
+
+#EXTINF:-1 tvg-id="AlJazeeraEN" tvg-name="Al Jazeera English" group-title="Internasional",Al Jazeera English
+https://live-hls-web-aje.getaj.net/AJE/index.m3u8
+
+#EXTINF:-1 tvg-id="DWEnglish" tvg-name="DW News English" group-title="Internasional",DW News English
+https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8
+
+# --- Uji Coba Stream (HLS Legal Demo - Selalu Aktif) ---
+#EXTINF:-1 tvg-id="MuxTest" tvg-name="Big Buck Bunny (Demo HLS)" group-title="Uji Coba",Big Buck Bunny (Demo HLS)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+
+#EXTINF:-1 tvg-id="SintelTest" tvg-name="Sintel 1080p (Demo HLS)" group-title="Uji Coba",Sintel 1080p (Demo HLS)
+https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8
